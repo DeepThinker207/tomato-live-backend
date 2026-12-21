@@ -1,12 +1,12 @@
 # Tomato Live — System Architecture
 
-> **Project:** Tomato Live  
-> **Category:** Backend Engineering / Food Delivery Dispatch System  
-> **Architecture:** Modular Monolith  
-> **Language:** Java 21  
-> **Framework:** Spring Boot 4.2.1 
-> **Build Tool:** Maven  
-> **Project Status:** Architecture defined; implementation in progress  
+> **Project:** Tomato Live
+> **Category:** Backend Engineering / Food Delivery Dispatch System
+> **Architecture:** Modular Monolith
+> **Language:** Java 21
+> **Framework:** Spring Boot 4.2.1
+> **Build Tool:** Maven
+> **Project Status:** Architecture defined; implementation in progress
 > **Last Updated:** December 21, 2026
 
 ---

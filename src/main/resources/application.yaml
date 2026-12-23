@@ -1,3 +1,42 @@
 spring:
   application:
     name: tomato-live-backend
+
+  # Load local credentials from the root .env file
+  config:
+    import: "optional:file:./.env[.properties]"
+
+  # PostgreSQL connection
+  datasource:
+    url: jdbc:postgresql://localhost:5433/${POSTGRES_DB}
+    username: ${POSTGRES_USER}
+    password: ${POSTGRES_PASSWORD}
+
+  # JPA and Hibernate
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+    properties:
+      hibernate:
+        format_sql: true
+
+  # Flyway database migrations
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+
+  # Redis connection
+  data:
+    redis:
+      host: localhost
+      port: 6379
+      timeout: 2s
+
+server:
+  port: 8081
+
+management:
+  endpoint:
+    health:
+      show-details: always

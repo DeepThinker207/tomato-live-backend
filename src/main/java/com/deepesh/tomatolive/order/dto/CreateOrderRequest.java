@@ -10,6 +10,6 @@ import java.util.UUID;
 
 public record CreateOrderRequest(
         @NotNull UUID restaurantId,
-        @NotEmpty @Size(max = 50) @Valid List<CreateOrderItemRequest> items
+        @NotEmpty @Size(max = 50) List<@Valid CreateOrderItemRequest> items
 ) {
 }

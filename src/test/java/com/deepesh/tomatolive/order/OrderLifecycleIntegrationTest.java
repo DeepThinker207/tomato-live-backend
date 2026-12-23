@@ -1,0 +1,274 @@
+package com.deepesh.tomatolive.order;
+
+import com.deepesh.tomatolive.common.enums.Role;
+import com.deepesh.tomatolive.dispatch.enums.DispatchJobStatus;
+import com.deepesh.tomatolive.order.dto.CreateOrderItemRequest;
+import com.deepesh.tomatolive.order.dto.CreateOrderRequest;
+import com.deepesh.tomatolive.order.dto.UpdateOrderStatusRequest;
+import com.deepesh.tomatolive.order.enums.OrderStatus;
+import com.deepesh.tomatolive.order.enums.PaymentStatus;
+import com.deepesh.tomatolive.order.service.OrderCreationService;
+import com.deepesh.tomatolive.restaurant.entity.Restaurant;
+import com.deepesh.tomatolive.security.AuthenticatedActor;
+import com.deepesh.tomatolive.support.PostgresIntegrationTest;
+import com.deepesh.tomatolive.support.TestFixtures;
+import com.deepesh.tomatolive.user.entity.User;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import tools.jackson.databind.ObjectMapper;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
+
+    private static final AtomicInteger KEY_SEQUENCE = new AtomicInteger();
+
+    @Autowired
+    private OrderCreationService orderCreationService;
+
+    @Autowired
+    private ObjectMapper objectMapper;
+
+    private User customer;
+    private User otherCustomer;
+    private User restaurantOwner;
+    private User otherRestaurantOwner;
+    private User rider;
+    private User admin;
+    private Restaurant restaurant;
+
+    @BeforeEach
+    void setUp() {
+        customer = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.CUSTOMER));
+        otherCustomer = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.CUSTOMER));
+        restaurantOwner = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.RESTAURANT));
+        otherRestaurantOwner = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.RESTAURANT));
+        rider = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.RIDER));
+        admin = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.ADMIN));
+        restaurant = track(TestFixtures.createRestaurant(restaurantRepository, restaurantOwner, true));
+    }
+
+    @Test
+    void executesFullLifecycleWithHistoryAndDispatchJob() throws Exception {
+        UUID orderId = createOrder();
+        simulatePaymentSucceeded(orderId);
+
+        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PLACED"))
+                .andExpect(jsonPath("$.paymentStatus").value("SUCCEEDED"));
+
+        assertThat(dispatchJobRepository.findByOrder_Id(orderId)).isEmpty();
+
+        updateStatus(orderId, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ACCEPTED"));
+
+        updateStatus(orderId, OrderStatus.READY, restaurantOwner.getEmail(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("READY"));
+
+        assertThat(dispatchJobRepository.findByOrder_Id(orderId))
+                .isPresent()
+                .get()
+                .satisfies(job -> {
+                    assertThat(job.getStatus()).isEqualTo(DispatchJobStatus.PENDING);
+                    assertThat(job.getAttempts()).isZero();
+                    assertThat(job.getAvailableAt()).isNotNull();
+                });
+
+        updateStatus(orderId, OrderStatus.PICKED_UP, rider.getEmail(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("PICKED_UP"));
+
+        updateStatus(orderId, OrderStatus.DELIVERED, rider.getEmail(), null)
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("DELIVERED"));
+
+        var history = orderStatusHistoryRepository.findByOrder_IdOrderByChangedAtAsc(orderId);
+        assertThat(history).extracting(entry -> entry.getNewStatus()).containsExactly(
+                OrderStatus.PAYMENT_PENDING, OrderStatus.PLACED, OrderStatus.ACCEPTED,
+                OrderStatus.READY, OrderStatus.PICKED_UP, OrderStatus.DELIVERED);
+        assertThat(history.get(1).getPreviousStatus()).isEqualTo(OrderStatus.PAYMENT_PENDING);
+        assertThat(history.get(1).getChangedBy().getId()).isEqualTo(admin.getId());
+        assertThat(history.get(3).getPreviousStatus()).isEqualTo(OrderStatus.ACCEPTED);
+        assertThat(history.get(3).getChangedBy().getId()).isEqualTo(restaurantOwner.getId());
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus())
+                .isEqualTo(PaymentStatus.SUCCEEDED);
+    }
+
+    @Test
+    void rejectsInvalidBackwardSkippingAndTerminalTransitions() throws Exception {
+        UUID pendingOrder = createOrder();
+        updateStatus(pendingOrder, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_TRANSITION"));
+
+        UUID readyOrder = createOrder();
+        advanceToReady(readyOrder);
+        updateStatus(readyOrder, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_TRANSITION"));
+
+        UUID deliveredOrder = createOrder();
+        simulatePaymentSucceeded(deliveredOrder);
+        updateStatus(deliveredOrder, OrderStatus.PLACED, admin.getEmail(), null)
+                .andExpect(status().isOk());
+        updateStatus(deliveredOrder, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
+                .andExpect(status().isOk());
+        updateStatus(deliveredOrder, OrderStatus.READY, restaurantOwner.getEmail(), null)
+                .andExpect(status().isOk());
+        updateStatus(deliveredOrder, OrderStatus.PICKED_UP, rider.getEmail(), null)
+                .andExpect(status().isOk());
+        updateStatus(deliveredOrder, OrderStatus.DELIVERED, rider.getEmail(), null)
+                .andExpect(status().isOk());
+        updateStatus(deliveredOrder, OrderStatus.CANCELLED, admin.getEmail(), "Too late")
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_TRANSITION"));
+        updateStatus(deliveredOrder, OrderStatus.PICKED_UP, rider.getEmail(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("INVALID_ORDER_TRANSITION"));
+
+        assertThat(orderRepository.findById(deliveredOrder).orElseThrow().getStatus())
+                .isEqualTo(OrderStatus.DELIVERED);
+    }
+
+    @Test
+    void rejectsPlacementBeforePaymentSuccess() throws Exception {
+        UUID orderId = createOrder();
+
+        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null)
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("PAYMENT_NOT_COMPLETED"));
+    }
+
+    @Test
+    void customerCanCancelBeforeAcceptanceWithReason() throws Exception {
+        UUID orderId = createOrder();
+        simulatePaymentSucceeded(orderId);
+        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null)
+                .andExpect(status().isOk());
+
+        updateStatus(orderId, OrderStatus.CANCELLED, customer.getEmail(), "Changed my mind")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+
+        assertThat(orderRepository.findById(orderId).orElseThrow().getCancellationReason())
+                .isEqualTo("Changed my mind");
+        assertThat(orderStatusHistoryRepository.findByOrder_IdOrderByChangedAtAsc(orderId))
+                .last()
+                .satisfies(entry -> {
+                    assertThat(entry.getNewStatus()).isEqualTo(OrderStatus.CANCELLED);
+                    assertThat(entry.getReason()).isEqualTo("Changed my mind");
+                });
+    }
+
+    @Test
+    void validatesCancellationReasonAndAuthorization() throws Exception {
+        UUID customerOrder = createOrder();
+        updateStatus(customerOrder, OrderStatus.CANCELLED, customer.getEmail(), null)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("CANCELLATION_REASON_REQUIRED"));
+
+        UUID otherOrder = createOrder();
+        updateStatus(otherOrder, OrderStatus.CANCELLED, otherCustomer.getEmail(), "Not mine")
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+
+        UUID readyOrder = createOrder();
+        advanceToReady(readyOrder);
+
+        updateStatus(readyOrder, OrderStatus.CANCELLED, customer.getEmail(), "Too late")
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_ROLE"));
+
+        updateStatus(readyOrder, OrderStatus.CANCELLED, restaurantOwner.getEmail(), "Kitchen closed")
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("CANCELLED"));
+    }
+
+    @Test
+    void enforcesRoleAndRestaurantOwnership() throws Exception {
+        UUID orderId = createOrder();
+        simulatePaymentSucceeded(orderId);
+
+        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null)
+                .andExpect(status().isOk());
+
+        updateStatus(orderId, OrderStatus.ACCEPTED, otherRestaurantOwner.getEmail(), null)
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ORDER_NOT_FOUND"));
+
+        updateStatus(orderId, OrderStatus.ACCEPTED, customer.getEmail(), null)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_ROLE"));
+
+        updateStatus(orderId, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
+                .andExpect(status().isOk());
+
+        updateStatus(orderId, OrderStatus.READY, rider.getEmail(), null)
+                .andExpect(status().isForbidden())
+                .andExpect(jsonPath("$.code").value("FORBIDDEN_ROLE"));
+    }
+
+    @Test
+    void requiresAuthenticationAndValidRequestBody() throws Exception {
+        UUID orderId = createOrder();
+        String body = objectMapper.writeValueAsString(new UpdateOrderStatusRequest(OrderStatus.PLACED, null));
+
+        mockMvc.perform(post("/api/orders/{id}/status", orderId)
+                        .contentType("application/json")
+                        .content(body))
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(post("/api/orders/{id}/status", orderId)
+                        .with(httpBasic(admin.getEmail(), TestFixtures.TEST_PASSWORD))
+                        .contentType("application/json")
+                        .content("{\"status\":\"UNKNOWN_STATUS\"}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("BAD_REQUEST"));
+    }
+
+    private UUID createOrder() {
+        CreateOrderRequest request = new CreateOrderRequest(restaurant.getId(), List.of(
+                new CreateOrderItemRequest("Dosa", 1, new BigDecimal("99.00"))
+        ));
+        return orderCreationService.createOrder(
+                new AuthenticatedActor(customer.getId(), Role.CUSTOMER),
+                "lifecycle-key-" + KEY_SEQUENCE.incrementAndGet(),
+                request
+        ).response().id();
+    }
+
+    private void simulatePaymentSucceeded(UUID orderId) {
+        jdbcTemplate.update("UPDATE orders SET payment_status = 'SUCCEEDED' WHERE id = ?", orderId);
+    }
+
+    private void advanceToReady(UUID orderId) throws Exception {
+        simulatePaymentSucceeded(orderId);
+        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null).andExpect(status().isOk());
+        updateStatus(orderId, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
+                .andExpect(status().isOk());
+        updateStatus(orderId, OrderStatus.READY, restaurantOwner.getEmail(), null)
+                .andExpect(status().isOk());
+    }
+
+    private org.springframework.test.web.servlet.ResultActions updateStatus(
+            UUID orderId, OrderStatus status, String email, String reason) throws Exception {
+        String body = objectMapper.writeValueAsString(new UpdateOrderStatusRequest(status, reason));
+        return mockMvc.perform(post("/api/orders/{id}/status", orderId)
+                .with(httpBasic(email, TestFixtures.TEST_PASSWORD))
+                .contentType("application/json")
+                .content(body));
+    }
+}

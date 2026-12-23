@@ -2,9 +2,11 @@ package com.deepesh.tomatolive.order.controller;
 
 import com.deepesh.tomatolive.order.dto.CreateOrderRequest;
 import com.deepesh.tomatolive.order.dto.OrderResponse;
+import com.deepesh.tomatolive.order.dto.UpdateOrderStatusRequest;
 import com.deepesh.tomatolive.order.service.OrderCreationResult;
 import com.deepesh.tomatolive.order.service.OrderCreationService;
 import com.deepesh.tomatolive.order.service.OrderQueryService;
+import com.deepesh.tomatolive.order.service.OrderStatusService;
 import com.deepesh.tomatolive.security.AuthenticatedActor;
 import com.deepesh.tomatolive.security.AuthenticatedActorResolver;
 import jakarta.validation.Valid;
@@ -30,13 +32,16 @@ public class OrderController {
 
     private final OrderCreationService orderCreationService;
     private final OrderQueryService orderQueryService;
+    private final OrderStatusService orderStatusService;
     private final AuthenticatedActorResolver actorResolver;
 
     public OrderController(OrderCreationService orderCreationService,
                            OrderQueryService orderQueryService,
+                           OrderStatusService orderStatusService,
                            AuthenticatedActorResolver actorResolver) {
         this.orderCreationService = orderCreationService;
         this.orderQueryService = orderQueryService;
+        this.orderStatusService = orderStatusService;
         this.actorResolver = actorResolver;
     }
 
@@ -53,5 +58,11 @@ public class OrderController {
     @GetMapping("/{id}")
     public OrderResponse getOrder(@PathVariable UUID id) {
         return orderQueryService.getOrder(actorResolver.resolve(), id);
+    }
+
+    @PostMapping("/{id}/status")
+    public OrderResponse updateStatus(@PathVariable UUID id,
+                                      @Valid @RequestBody UpdateOrderStatusRequest request) {
+        return orderStatusService.updateStatus(actorResolver.resolve(), id, request);
     }
 }

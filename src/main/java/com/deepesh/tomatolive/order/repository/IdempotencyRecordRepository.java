@@ -8,5 +8,5 @@ import java.util.UUID;
 
 public interface IdempotencyRecordRepository extends JpaRepository<IdempotencyRecord, UUID> {
 
-    Optional<IdempotencyRecord> findByCustomerIdAndIdempotencyKey(UUID customerId, String idempotencyKey);
+    Optional<IdempotencyRecord> findByCustomer_IdAndIdempotencyKey(UUID customerId, String idempotencyKey);
 }

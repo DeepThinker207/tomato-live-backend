@@ -22,5 +22,5 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     @Query("select o from Order o where o.id = :id")
     Optional<Order> findByIdForUpdate(@Param("id") UUID id);
 
-    List<Order> findByCustomerIdOrderByCreatedAtDesc(UUID customerId);
+    List<Order> findByCustomer_IdOrderByCreatedAtDesc(UUID customerId);
 }

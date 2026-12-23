@@ -8,7 +8,7 @@ import java.util.UUID;
 
 public interface DispatchJobRepository extends JpaRepository<DispatchJob, UUID> {
 
-    Optional<DispatchJob> findByOrderId(UUID orderId);
+    Optional<DispatchJob> findByOrder_Id(UUID orderId);
 
-    boolean existsByOrderId(UUID orderId);
+    boolean existsByOrder_Id(UUID orderId);
 }

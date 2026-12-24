@@ -40,3 +40,9 @@ management:
   endpoint:
     health:
       show-details: always
+
+app:
+  jwt:
+    issuer: tomato-live
+    access-token-ttl: 1h
+    secret-base64: ${JWT_SECRET_BASE64}

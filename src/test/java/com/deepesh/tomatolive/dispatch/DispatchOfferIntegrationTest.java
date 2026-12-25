@@ -101,6 +101,27 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void supportRestrictsOwnershipAndReportsObservedDispatchFailure() throws Exception {
+        UUID id = advanceToReady();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        User stranger = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.CUSTOMER));
+        var body = """
+                {"order_id":"%s","question":"Why late?"}
+                """.formatted(id);
+        mockMvc.perform(post("/api/support/ask").contentType("application/json").content(body)
+                .with(httpBasic(stranger.getEmail(), TestFixtures.TEST_PASSWORD))).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/support/ask").contentType("application/json").content(body)
+                .with(httpBasic(restaurantOwner.getEmail(), TestFixtures.TEST_PASSWORD))).andExpect(status().isForbidden());
+        mockMvc.perform(post("/api/support/ask").contentType("application/json").content(body)
+                .with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.source").value("FALLBACK"))
+                .andExpect(jsonPath("$.facts.status").value("READY"))
+                .andExpect(jsonPath("$.facts.paymentStatus").value("SUCCEEDED"))
+                .andExpect(jsonPath("$.delayReason").value("NO_RIDER_AVAILABLE"));
+    }
+
+    @Test
     void streamsOwnedSnapshotsMovementAndCommittedTransitions() throws Exception {
         User rider = nearRider(1);
         UUID order = advanceToReady();

@@ -27,7 +27,7 @@ import java.util.UUID;
 @AutoConfigureMockMvc
 @TestPropertySource(properties = {
         "app.payment.webhook.secret=test_payment_webhook_secret",
-        "app.dispatch.worker-enabled=false"
+        "app.dispatch.worker-enabled=false", "AI_CHAT_URL="
 })
 public abstract class PostgresIntegrationTest {
 

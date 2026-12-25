@@ -110,6 +110,10 @@ class OrderRetrievalIntegrationTest extends PostgresIntegrationTest {
         mockMvc.perform(get("/api/orders/{id}", orderId))
                 .andExpect(status().isUnauthorized());
 
+        mockMvc.perform(get("/api/orders/{id}", orderId)
+                        .header("Authorization", "Bearer malformed.token.value"))
+                .andExpect(status().isUnauthorized());
+
         mockMvc.perform(get("/api/orders/{id}", "not-a-uuid")
                         .with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD)))
                 .andExpect(status().isBadRequest())

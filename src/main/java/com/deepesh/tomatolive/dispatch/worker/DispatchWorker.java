@@ -11,13 +11,26 @@ public class DispatchWorker {
 
     private final DispatchService dispatchService;
 
+    private int emptyPolls;
+    private int skipTicks;
+
     public DispatchWorker(DispatchService dispatchService) {
         this.dispatchService = dispatchService;
     }
 
     @Scheduled(fixedDelayString = "${app.dispatch.poll-interval-ms:500}")
     public void poll() {
-        for (int processed = 0; processed < 10 && dispatchService.processNextJob(); processed++) {
+        if (skipTicks > 0) {
+            skipTicks--;
+            return;
+        }
+        for (int processed = 0; processed < 10; processed++) {
+            if (!dispatchService.processNextJob()) {
+                // After ten empty ticks, check once every four ticks until work resumes.
+                if (processed == 0 && ++emptyPolls >= 10) skipTicks = 3;
+                return;
+            }
+            emptyPolls = 0;
         }
     }
 }

@@ -5,7 +5,6 @@ import com.deepesh.tomatolive.common.exception.ErrorCode;
 import com.deepesh.tomatolive.dispatch.config.DispatchProperties;
 import com.deepesh.tomatolive.dispatch.entity.DispatchJob;
 import com.deepesh.tomatolive.dispatch.entity.RiderOffer;
-import com.deepesh.tomatolive.dispatch.enums.RiderOfferStatus;
 import com.deepesh.tomatolive.dispatch.repository.DispatchJobRepository;
 import com.deepesh.tomatolive.dispatch.repository.OrderAssignmentRepository;
 import com.deepesh.tomatolive.dispatch.repository.RiderOfferRepository;
@@ -100,10 +99,9 @@ public class DispatchService {
             return;
         }
         Instant now = Instant.now();
-        riderOfferService.expirePendingOffersForOrder(orderId, now);
-        var pending = riderOfferRepository.findByOrder_IdAndStatus(orderId, RiderOfferStatus.PENDING);
-        if (!pending.isEmpty()) {
-            job.markRetry(pending.getFirst().getExpiresAt(), null);
+        var pending = riderOfferService.retainLiveOffer(orderId, now);
+        if (pending.isPresent()) {
+            job.markRetry(pending.get().getExpiresAt(), null);
             return;
         }
         if (order.getStatus() != OrderStatus.READY

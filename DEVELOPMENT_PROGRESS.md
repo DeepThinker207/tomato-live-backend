@@ -35,3 +35,6 @@ Strict JWT expiry, JSON 401, sanitized exception logs, null item and total guard
 
 ## 26 December - simulator
 69 Java and 4 Node tests passed. Local smoke and 4/6 expiry scenario passed. Local 100/200 delivered 200 in 57.863 s, zero failures, duplicate assignments or capacity violations observed. PostgreSQL confirmed 201 distinct completed assignments including smoke. Next measure 100/300 over two minutes, check resource use and tune dispatch.
+
+## 26 December - dispatch performance
+70 Maven tests, 2 Node tests and smoke passed. Both local 100/300 runs met the creation window and delivered all orders. See PERFORMANCE.md for checks and JVM caveats. Next rate limiting.

@@ -128,13 +128,14 @@ public class RiderOfferService {
                 offer.getId().toString(), orderId.toString(), riderId.toString(), offer.getStatus().name());
     }
 
-    @Transactional
-    public void expirePendingOffersForOrder(UUID orderId, Instant now) {
-        orderRepository.findByIdForUpdate(orderId).ifPresent(order ->
-                riderOfferRepository.findByOrder_IdAndStatus(orderId, RiderOfferStatus.PENDING)
-                        .stream()
-                        .filter(offer -> !offer.getExpiresAt().isAfter(now))
-                        .forEach(offer -> expireOffer(offer, now)));
+    // The dispatch transaction already holds the order lock. Only one pending offer can exist.
+    java.util.Optional<RiderOffer> retainLiveOffer(UUID orderId, Instant now) {
+        var pending = riderOfferRepository.findByOrder_IdAndStatus(orderId, RiderOfferStatus.PENDING);
+        if (pending.isEmpty()) return java.util.Optional.empty();
+        var offer = pending.getFirst();
+        if (offer.getExpiresAt().isAfter(now)) return java.util.Optional.of(offer);
+        expireOffer(offer, now);
+        return java.util.Optional.empty();
     }
 
     @Transactional

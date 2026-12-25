@@ -52,7 +52,7 @@ public class RiderLocationStore {
         }
         try {
             long lastSeen = Long.parseLong(value);
-            return lastSeen >= now.minusSeconds(properties.offlineSeconds()).getEpochSecond();
+            return lastSeen > now.minusSeconds(properties.offlineSeconds()).getEpochSecond();
         } catch (NumberFormatException ex) {
             return false;
         }
@@ -70,7 +70,7 @@ public class RiderLocationStore {
         Circle circle = new Circle(new Point(longitude, latitude),
                 new Distance(radiusKm, Metrics.KILOMETERS));
         return redisTemplate.opsForGeo()
-                .radius(properties.geoKey(), circle)
+                .radius(properties.geoKey(), circle, RedisGeoCommands.GeoRadiusCommandArgs.newGeoRadiusArgs().sortAscending())
                 .getContent()
                 .stream()
                 .map(result -> UUID.fromString(result.getContent().getName()))

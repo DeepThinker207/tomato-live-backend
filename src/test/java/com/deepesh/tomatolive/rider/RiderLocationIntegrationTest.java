@@ -151,6 +151,22 @@ class RiderLocationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void ordersByDistanceLimitsRadiusAndRestoresPresenceAfterPing() throws Exception {
+        JsonNode riders = createActors().get("riders");
+        UUID close = UUID.fromString(riders.get(0).get("id").asText());
+        UUID far = UUID.fromString(riders.get(1).get("id").asText());
+        Instant now = Instant.now();
+        var lng = java.math.BigDecimal.valueOf(77.21);
+        riderLocationStore.update(far, java.math.BigDecimal.valueOf(28.62), lng, now);
+        riderLocationStore.update(close, java.math.BigDecimal.valueOf(28.611), lng, now.minusSeconds(60));
+        assertThat(riderLocationStore.findNearby(28.61, 77.21, 2)).containsSubsequence(close, far);
+        assertThat(riderLocationStore.findNearby(28.61, 77.21, 0.5)).contains(close).doesNotContain(far);
+        assertThat(riderLocationStore.isOnline(close, now)).isFalse();
+        riderLocationStore.update(close, java.math.BigDecimal.valueOf(28.611), lng, now);
+        assertThat(riderLocationStore.isOnline(close, now)).isTrue();
+    }
+
+    @Test
     void marksRiderOfflineAfterSixtySecondsWithoutValidPing() throws Exception {
         JsonNode actors = createActors();
         UUID riderId = UUID.fromString(actors.get("riders").get(0).get("id").asText());

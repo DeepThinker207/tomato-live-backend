@@ -15,6 +15,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 
 import java.util.ArrayList;
@@ -23,6 +24,7 @@ import java.util.UUID;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@TestPropertySource(properties = "app.payment.webhook.secret=test_payment_webhook_secret")
 public abstract class PostgresIntegrationTest {
 
     @Autowired
@@ -74,6 +76,8 @@ public abstract class PostgresIntegrationTest {
         UUID[] restaurants = createdRestaurantIds.toArray(UUID[]::new);
 
         if (users.length > 0) {
+            jdbcTemplate.update("DELETE FROM payment_webhook_events WHERE order_id IN "
+                    + "(SELECT id FROM orders WHERE customer_id = ANY(?))", (Object) users);
             jdbcTemplate.update("DELETE FROM idempotency_records WHERE customer_id = ANY(?)",
                     (Object) users);
             jdbcTemplate.update("DELETE FROM order_status_history WHERE changed_by = ANY(?)",

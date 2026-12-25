@@ -96,6 +96,10 @@ public class Order extends Auditable {
         }
     }
 
+    public void markPaymentSucceeded() {
+        this.paymentStatus = PaymentStatus.SUCCEEDED;
+    }
+
     public UUID getId() {
         return id;
     }

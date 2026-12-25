@@ -18,7 +18,12 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
 
+import javax.crypto.Mac;
+import javax.crypto.spec.SecretKeySpec;
 import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.HexFormat;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -30,6 +35,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
+
+    private static final String WEBHOOK_SECRET = "test_payment_webhook_secret";
 
     private static final AtomicInteger KEY_SEQUENCE = new AtomicInteger();
 
@@ -61,13 +68,10 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
     @Test
     void executesFullLifecycleWithHistoryAndDispatchJob() throws Exception {
         UUID orderId = createOrder();
-        simulatePaymentSucceeded(orderId);
+        sendSuccessfulPaymentWebhook(orderId, new BigDecimal("99.00"));
 
-        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null)
-                .andExpect(status().isOk())
-                .andExpect(jsonPath("$.status").value("PLACED"))
-                .andExpect(jsonPath("$.paymentStatus").value("SUCCEEDED"));
-
+        assertThat(orderRepository.findById(orderId).orElseThrow().getStatus()).isEqualTo(OrderStatus.PLACED);
+        assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus()).isEqualTo(PaymentStatus.SUCCEEDED);
         assertThat(dispatchJobRepository.findByOrder_Id(orderId)).isEmpty();
 
         updateStatus(orderId, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
@@ -100,7 +104,7 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
                 OrderStatus.PAYMENT_PENDING, OrderStatus.PLACED, OrderStatus.ACCEPTED,
                 OrderStatus.READY, OrderStatus.PICKED_UP, OrderStatus.DELIVERED);
         assertThat(history.get(1).getPreviousStatus()).isEqualTo(OrderStatus.PAYMENT_PENDING);
-        assertThat(history.get(1).getChangedBy().getId()).isEqualTo(admin.getId());
+        assertThat(history.get(1).getChangedBy()).isNull();
         assertThat(history.get(3).getPreviousStatus()).isEqualTo(OrderStatus.ACCEPTED);
         assertThat(history.get(3).getChangedBy().getId()).isEqualTo(restaurantOwner.getId());
         assertThat(orderRepository.findById(orderId).orElseThrow().getPaymentStatus())
@@ -121,9 +125,7 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.code").value("INVALID_ORDER_TRANSITION"));
 
         UUID deliveredOrder = createOrder();
-        simulatePaymentSucceeded(deliveredOrder);
-        updateStatus(deliveredOrder, OrderStatus.PLACED, admin.getEmail(), null)
-                .andExpect(status().isOk());
+        sendSuccessfulPaymentWebhook(deliveredOrder, new BigDecimal("99.00"));
         updateStatus(deliveredOrder, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
                 .andExpect(status().isOk());
         updateStatus(deliveredOrder, OrderStatus.READY, restaurantOwner.getEmail(), null)
@@ -144,10 +146,12 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
-    void rejectsPlacementBeforePaymentSuccess() throws Exception {
+    void rejectsAcceptanceBeforePaymentSuccess() throws Exception {
         UUID orderId = createOrder();
+        sendSuccessfulPaymentWebhook(orderId, new BigDecimal("99.00"));
+        jdbcTemplate.update("UPDATE orders SET payment_status = 'PENDING' WHERE id = ?", orderId);
 
-        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null)
+        updateStatus(orderId, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("PAYMENT_NOT_COMPLETED"));
     }
@@ -155,9 +159,7 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
     @Test
     void customerCanCancelBeforeAcceptanceWithReason() throws Exception {
         UUID orderId = createOrder();
-        simulatePaymentSucceeded(orderId);
-        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null)
-                .andExpect(status().isOk());
+        sendSuccessfulPaymentWebhook(orderId, new BigDecimal("99.00"));
 
         updateStatus(orderId, OrderStatus.CANCELLED, customer.getEmail(), "Changed my mind")
                 .andExpect(status().isOk())
@@ -200,10 +202,7 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
     @Test
     void enforcesRoleAndRestaurantOwnership() throws Exception {
         UUID orderId = createOrder();
-        simulatePaymentSucceeded(orderId);
-
-        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null)
-                .andExpect(status().isOk());
+        sendSuccessfulPaymentWebhook(orderId, new BigDecimal("99.00"));
 
         updateStatus(orderId, OrderStatus.ACCEPTED, otherRestaurantOwner.getEmail(), null)
                 .andExpect(status().isNotFound())
@@ -250,13 +249,27 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
         ).response().id();
     }
 
-    private void simulatePaymentSucceeded(UUID orderId) {
-        jdbcTemplate.update("UPDATE orders SET payment_status = 'SUCCEEDED' WHERE id = ?", orderId);
+    private void sendSuccessfulPaymentWebhook(UUID orderId, BigDecimal amount) throws Exception {
+        String payload = """
+                {"id":"evt-%s","type":"payment.succeeded","data":{"order_id":"%s","amount":%s}}
+                """.formatted(UUID.randomUUID(), orderId, amount.toPlainString()).trim();
+        long timestamp = Instant.now().getEpochSecond();
+        mockMvc.perform(post("/api/payments/webhook")
+                        .header("X-Signature", "t=" + timestamp + ",v1=" + hmac(timestamp, payload))
+                        .contentType("application/json")
+                        .content(payload))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("ok"));
+    }
+
+    private String hmac(long timestamp, String payload) throws Exception {
+        Mac mac = Mac.getInstance("HmacSHA256");
+        mac.init(new SecretKeySpec(WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        return HexFormat.of().formatHex(mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8)));
     }
 
     private void advanceToReady(UUID orderId) throws Exception {
-        simulatePaymentSucceeded(orderId);
-        updateStatus(orderId, OrderStatus.PLACED, admin.getEmail(), null).andExpect(status().isOk());
+        sendSuccessfulPaymentWebhook(orderId, new BigDecimal("99.00"));
         updateStatus(orderId, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)
                 .andExpect(status().isOk());
         updateStatus(orderId, OrderStatus.READY, restaurantOwner.getEmail(), null)

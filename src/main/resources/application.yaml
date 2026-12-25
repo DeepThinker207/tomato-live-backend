@@ -48,3 +48,7 @@ app:
     secret-base64: ${JWT_SECRET_BASE64}
   eval:
     enabled: ${EVAL_ENABLED:false}
+  payment:
+    webhook:
+      secret: ${PAYMENT_WEBHOOK_SECRET:}
+      tolerance-seconds: ${PAYMENT_WEBHOOK_TOLERANCE_SECONDS:300}

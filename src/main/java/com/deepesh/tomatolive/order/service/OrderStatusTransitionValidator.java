@@ -29,6 +29,9 @@ public class OrderStatusTransitionValidator {
                 && order.getPaymentStatus() != PaymentStatus.SUCCEEDED) {
             throw new ApiException(ErrorCode.PAYMENT_NOT_COMPLETED);
         }
+        if (target == OrderStatus.ACCEPTED && order.getPaymentStatus() != PaymentStatus.SUCCEEDED) {
+            throw new ApiException(ErrorCode.PAYMENT_NOT_COMPLETED);
+        }
     }
 
     private void assertOwnership(Order order, AuthenticatedActor actor) {

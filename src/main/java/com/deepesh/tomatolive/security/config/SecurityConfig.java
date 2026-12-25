@@ -37,6 +37,7 @@ public class SecurityConfig {
                             "/",
                             "/actuator/health"
                     ).permitAll();
+                    authorize.requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll();
                     if (evalEnabled) {
                         authorize.requestMatchers(HttpMethod.POST, "/api/eval/actors").permitAll();
                     }

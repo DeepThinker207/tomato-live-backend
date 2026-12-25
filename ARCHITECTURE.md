@@ -1000,7 +1000,7 @@ HMAC-SHA256(
 Deployment must use this exact test secret:
 
 ```text
-whsec_aiopen_r2_test
+<set PAYMENT_WEBHOOK_SECRET in the runtime environment>
 ```
 
 The secret must be supplied as an environment variable, never committed into Git.
@@ -1499,7 +1499,7 @@ The repository should include `.env.example` with placeholders only.
 The deployment must use the exact webhook test secret supplied in the challenge:
 
 ```text
-whsec_aiopen_r2_test
+<set PAYMENT_WEBHOOK_SECRET in the runtime environment>
 ```
 
 ## 14.3 Health and Documentation

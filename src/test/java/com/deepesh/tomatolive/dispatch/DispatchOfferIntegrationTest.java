@@ -317,6 +317,62 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void twoOrdersRaceForLastReservationThenReleaseOnce() throws Exception {
+        User rider = nearRider(1);
+        UUID one = advanceToReady();
+        UUID two = advanceToReady();
+        race(dispatchService::processNextJob, dispatchService::processNextJob);
+        RiderOffer offer = singlePendingOffer();
+        UUID winner = offer.getOrder().getId();
+        assertThat(winner).isIn(one, two);
+        assertThat(profile(rider.getId()).getReservedOfferCount()).isOne();
+        acceptOffer(rider, offer.getId()).andExpect(status().isOk());
+        assertThat(orderAssignmentRepository.countByRider_IdAndStatus(rider.getId(), AssignmentStatus.ACTIVE)).isOne();
+        assertThat(profile(rider.getId()).getActiveOrderCount()).isOne();
+        User stranger = nearRider(1);
+        updateStatus(winner, OrderStatus.PICKED_UP, stranger.getEmail(), null).andExpect(status().isNotFound());
+        updateStatus(winner, OrderStatus.PICKED_UP, rider.getEmail(), null).andExpect(status().isOk());
+        java.util.concurrent.Callable<Integer> deliver = () -> updateStatus(winner, OrderStatus.DELIVERED,
+                rider.getEmail(), null).andReturn().getResponse().getStatus();
+        assertThat(race(deliver, deliver)).containsExactlyInAnyOrder(200, 409);
+        assertThat(profile(rider.getId()).getActiveOrderCount()).isZero();
+        assertThat(orderAssignmentRepository.findByOrder_Id(winner).orElseThrow().getStatus())
+                .isEqualTo(AssignmentStatus.COMPLETED);
+    }
+
+    @Test
+    void lateAcceptanceRacesReassignmentAndCannotStealOrder() throws Exception {
+        User a = nearRider(1);
+        UUID order = advanceToReady();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        UUID old = singlePendingOffer().getId();
+        User b = nearRider(1);
+        jdbcTemplate.update("UPDATE rider_offers SET expires_at = now() - interval '1 second' WHERE id = ?", old);
+        jdbcTemplate.update("UPDATE dispatch_jobs SET available_at = now() WHERE order_id = ?", order);
+        race(() -> acceptOffer(a, old).andExpect(status().isConflict()).andReturn(),
+                () -> { assertThat(dispatchService.processNextJob()).isTrue(); return true; });
+        UUID current = singlePendingOffer().getId();
+        assertThat(race(() -> acceptOffer(a, old).andReturn().getResponse().getStatus(),
+                () -> acceptOffer(b, current).andReturn().getResponse().getStatus()))
+                .containsExactly(409, 200);
+        assertThat(orderAssignmentRepository.findByOrder_Id(order).orElseThrow().getRider().getId()).isEqualTo(b.getId());
+        assertThat(profile(a.getId()).getReservedOfferCount()).isZero();
+        assertThat(profile(a.getId()).getActiveOrderCount()).isZero();
+        assertThat(profile(b.getId()).getActiveOrderCount()).isOne();
+    }
+
+    private <T> List<T> race(java.util.concurrent.Callable<T> first, java.util.concurrent.Callable<T> second)
+            throws Exception {
+        var gate = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var a = pool.submit(() -> { gate.await(); return first.call(); });
+            var b = pool.submit(() -> { gate.await(); return second.call(); });
+            return List.of(a.get(20, java.util.concurrent.TimeUnit.SECONDS),
+                    b.get(20, java.util.concurrent.TimeUnit.SECONDS));
+        }
+    }
+
+    @Test
     void serializesConcurrentAcceptsOfSameOffer() throws Exception {
         User rider = nearRider(1);
         advanceToReady();

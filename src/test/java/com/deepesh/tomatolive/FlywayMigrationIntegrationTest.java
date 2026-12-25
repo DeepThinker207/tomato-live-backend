@@ -23,7 +23,7 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     void appliesMigrationsAndCreatesCoreTables() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
         assertThat(flyway.info().current().getState()).isEqualTo(MigrationState.SUCCESS);
 
         String[] tables = {

@@ -5,6 +5,7 @@ import com.deepesh.tomatolive.order.repository.IdempotencyRecordRepository;
 import com.deepesh.tomatolive.order.repository.OrderItemRepository;
 import com.deepesh.tomatolive.order.repository.OrderRepository;
 import com.deepesh.tomatolive.order.repository.OrderStatusHistoryRepository;
+import com.deepesh.tomatolive.rider.location.RiderLocationStore;
 import com.deepesh.tomatolive.restaurant.entity.Restaurant;
 import com.deepesh.tomatolive.restaurant.repository.RestaurantRepository;
 import com.deepesh.tomatolive.user.entity.User;
@@ -57,6 +58,9 @@ public abstract class PostgresIntegrationTest {
     @Autowired
     protected JdbcTemplate jdbcTemplate;
 
+    @Autowired
+    protected RiderLocationStore riderLocationStore;
+
     protected final List<UUID> createdUserIds = new ArrayList<>();
     protected final List<UUID> createdRestaurantIds = new ArrayList<>();
 
@@ -94,6 +98,9 @@ public abstract class PostgresIntegrationTest {
             jdbcTemplate.update("DELETE FROM restaurants WHERE id = ANY(?)", (Object) restaurants);
         }
         if (users.length > 0) {
+            for (UUID userId : users) {
+                riderLocationStore.remove(userId);
+            }
             jdbcTemplate.update("DELETE FROM rider_locations WHERE user_id = ANY(?)", (Object) users);
             jdbcTemplate.update("DELETE FROM rider_profiles WHERE user_id = ANY(?)", (Object) users);
             jdbcTemplate.update("DELETE FROM restaurants WHERE owner_user_id = ANY(?)", (Object) users);

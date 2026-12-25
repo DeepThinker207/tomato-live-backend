@@ -52,3 +52,10 @@ app:
     webhook:
       secret: ${PAYMENT_WEBHOOK_SECRET:}
       tolerance-seconds: ${PAYMENT_WEBHOOK_TOLERANCE_SECONDS:300}
+  rider:
+    location:
+      geo-key: "tomato:riders:geo:default"
+      last-seen-key-prefix: "tomato:riders:last_seen:"
+      snapshot-key-prefix: "tomato:riders:location:"
+      channel-prefix: "tomato:riders:location:channel:"
+      offline-seconds: ${RIDER_OFFLINE_SECONDS:60}

@@ -52,4 +52,10 @@ public class RiderLocation extends Auditable {
     public Instant getRecordedAt() {
         return recordedAt;
     }
+
+    public void update(BigDecimal latitude, BigDecimal longitude, Instant recordedAt) {
+        this.latitude = latitude;
+        this.longitude = longitude;
+        this.recordedAt = recordedAt;
+    }
 }

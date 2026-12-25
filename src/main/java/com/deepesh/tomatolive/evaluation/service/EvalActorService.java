@@ -9,6 +9,7 @@ import com.deepesh.tomatolive.restaurant.entity.Restaurant;
 import com.deepesh.tomatolive.restaurant.repository.RestaurantRepository;
 import com.deepesh.tomatolive.rider.entity.RiderLocation;
 import com.deepesh.tomatolive.rider.entity.RiderProfile;
+import com.deepesh.tomatolive.rider.location.RiderLocationStore;
 import com.deepesh.tomatolive.rider.repository.RiderLocationRepository;
 import com.deepesh.tomatolive.rider.repository.RiderProfileRepository;
 import com.deepesh.tomatolive.security.ActorTokenService;
@@ -35,6 +36,7 @@ public class EvalActorService {
     private final RestaurantRepository restaurantRepository;
     private final RiderProfileRepository riderProfileRepository;
     private final RiderLocationRepository riderLocationRepository;
+    private final RiderLocationStore riderLocationStore;
     private final PasswordEncoder passwordEncoder;
     private final ActorTokenService actorTokenService;
 
@@ -44,6 +46,7 @@ public class EvalActorService {
             RestaurantRepository restaurantRepository,
             RiderProfileRepository riderProfileRepository,
             RiderLocationRepository riderLocationRepository,
+            RiderLocationStore riderLocationStore,
             PasswordEncoder passwordEncoder,
             ActorTokenService actorTokenService) {
         this.evalEnabled = evalEnabled;
@@ -51,6 +54,7 @@ public class EvalActorService {
         this.restaurantRepository = restaurantRepository;
         this.riderProfileRepository = riderProfileRepository;
         this.riderLocationRepository = riderLocationRepository;
+        this.riderLocationStore = riderLocationStore;
         this.passwordEncoder = passwordEncoder;
         this.actorTokenService = actorTokenService;
     }
@@ -139,6 +143,10 @@ public class EvalActorService {
         }
         riderProfileRepository.saveAll(profiles);
         riderLocationRepository.saveAll(locations);
+        for (RiderLocation location : locations) {
+            riderLocationStore.update(location.getUserId(), location.getLatitude(),
+                    location.getLongitude(), now);
+        }
 
         List<EvalActorsResponse.RiderActor> actors = new ArrayList<>(count);
         for (User user : users) {

@@ -33,11 +33,11 @@ public class PaymentWebhookSignatureVerifier {
         ParsedSignature parsed = parse(signatureHeader);
         long now = Instant.now().getEpochSecond();
         long tolerance = properties.toleranceSeconds();
-        if (tolerance < 0 || Math.abs(now - parsed.timestamp()) > tolerance) {
+        if (tolerance < 0 || parsed.timestamp() < 0 || Math.abs(now - parsed.timestamp()) > tolerance) {
             throw new ApiException(ErrorCode.PAYMENT_WEBHOOK_TIMESTAMP_INVALID);
         }
 
-        byte[] expected = hmacSha256(secret, parsed.timestamp() + "." + new String(rawBody, StandardCharsets.UTF_8));
+        byte[] expected = hmacSha256(secret, parsed.timestamp(), rawBody);
         byte[] provided;
         try {
             provided = HexFormat.of().parseHex(parsed.signature());
@@ -79,11 +79,12 @@ public class PaymentWebhookSignatureVerifier {
         }
     }
 
-    private byte[] hmacSha256(String secret, String payload) {
+    private byte[] hmacSha256(String secret, long timestamp, byte[] rawBody) {
         try {
             Mac mac = Mac.getInstance(HMAC_SHA256);
             mac.init(new SecretKeySpec(secret.getBytes(StandardCharsets.UTF_8), HMAC_SHA256));
-            return mac.doFinal(payload.getBytes(StandardCharsets.UTF_8));
+            mac.update((timestamp + ".").getBytes(StandardCharsets.US_ASCII));
+            return mac.doFinal(rawBody);
         } catch (NoSuchAlgorithmException | InvalidKeyException ex) {
             throw new IllegalStateException("Unable to compute webhook signature", ex);
         }

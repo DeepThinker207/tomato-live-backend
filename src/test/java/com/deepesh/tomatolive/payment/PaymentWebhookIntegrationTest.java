@@ -78,6 +78,33 @@ class PaymentWebhookIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void concurrentDeliveriesCommitOnePayment() throws Exception {
+        UUID orderId = createOrder(new BigDecimal("99.00"));
+        String body = payload(UUID.randomUUID().toString(), orderId, new BigDecimal("99.00"));
+        String signature = validSignature(body);
+        postWebhook(body, signature.substring(0, signature.indexOf("v1=") + 3) + "00".repeat(32))
+                .andExpect(status().isUnauthorized());
+        var start = new java.util.concurrent.CyclicBarrier(2);
+        java.util.concurrent.Callable<Void> deliver = () -> {
+            start.await(10, java.util.concurrent.TimeUnit.SECONDS);
+            postWebhook(body, signature).andExpect(status().isOk());
+            return null;
+        };
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            var first = pool.submit(deliver);
+            var second = pool.submit(deliver);
+            first.get();
+            second.get();
+        }
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM payment_webhook_events WHERE order_id = ?", Integer.class, orderId))
+                .isEqualTo(1);
+        assertThat(jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM order_status_history WHERE order_id = ? AND new_status = 'PLACED'",
+                Integer.class, orderId)).isEqualTo(1);
+    }
+
+    @Test
     void changedBodyWithSameSignatureIsRejected() throws Exception {
         UUID orderId = createOrder(new BigDecimal("99.00"));
         String body = payload("evt-tamper", orderId, new BigDecimal("99.00"));

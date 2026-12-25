@@ -134,6 +134,16 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isNotFound());
         assertThat(dispatchService.processNextJob()).isTrue();
         acceptOffer(rider, singlePendingOffer().getId()).andExpect(status().isOk());
+        var question = """
+                {"orderId":"%s","question":"Where is my order?"}
+                """;
+        mockMvc.perform(post("/api/support/ask").contentType("application/json").content(question.formatted(UUID.randomUUID()))
+                .with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD))).andExpect(status().isNotFound());
+        mockMvc.perform(post("/api/support/ask").contentType("application/json").content(question.formatted(order))
+                .with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.facts.deliveryEtaSeconds").value(600))
+                .andExpect(jsonPath("$.facts.pickupEtaSeconds").value(0));
         var response = mockMvc.perform(get(url).with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD)))
                 .andExpect(status().isOk()).andReturn().getResponse();
         assertThat(response.getContentAsString()).contains("event:snapshot", "READY", "\"pickupEtaSeconds\":0", "\"deliveryEtaSeconds\":600");

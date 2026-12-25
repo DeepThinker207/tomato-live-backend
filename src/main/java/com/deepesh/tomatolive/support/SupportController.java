@@ -61,7 +61,12 @@ public class SupportController {
         if (s.status() == OrderStatus.ACCEPTED && !s.history().isEmpty()
                 && s.history().getLast().at().isBefore(Instant.now().minusSeconds(1200)))
             return "RESTAURANT_PREPARATION_DELAY";
-        return "UNKNOWN";
+        return switch (s.status()) {
+            case PAYMENT_PENDING -> "PAYMENT_PENDING";
+            case ACCEPTED -> "RESTAURANT_PREPARATION";
+            case PICKED_UP -> "DELIVERY_IN_PROGRESS";
+            default -> "UNKNOWN";
+        };
     }
 
     private Answer render(String source, String focus, SupportProvider.Evidence evidence) {
@@ -71,7 +76,16 @@ public class SupportController {
                 + (s.pickupEtaSeconds() == null ? " Pickup ETA unavailable." :
                 " Estimated pickup in " + s.pickupEtaSeconds() + " seconds.") + (s.deliveryEtaSeconds() == null
                 ? " Delivery ETA unavailable." : " Estimated delivery in " + s.deliveryEtaSeconds() + " seconds.");
-        String delay = "Delay signal " + evidence.delayReason() + ".";
+        String delay = switch (evidence.delayReason()) {
+            case "PAYMENT_PENDING" -> "Waiting for payment confirmation.";
+            case "RESTAURANT_PREPARATION" -> "The restaurant has accepted the order and has not marked it ready.";
+            case "RESTAURANT_PREPARATION_DELAY" -> "The order has been in preparation for over 20 minutes.";
+            case "DELIVERY_IN_PROGRESS" -> "The rider has picked up the order.";
+            case "LOCATION_UPDATE_MISSING" -> "There is no recent rider location update.";
+            case "DISPATCH_TIMEOUT" -> "A rider offer expired without acceptance.";
+            case "NO_RIDER_AVAILABLE" -> "The last search found no eligible rider.";
+            default -> "No confirmed delay reason is available.";
+        };
         String answer = switch (focus) {
             case "TRACKING" -> tracking + " " + status;
             case "DELAY" -> delay + " " + status + " " + tracking;

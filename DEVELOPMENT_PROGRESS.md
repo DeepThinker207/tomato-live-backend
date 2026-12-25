@@ -26,3 +26,6 @@ Assessment signing value remains in older Git history. Never use it outside test
 
 ## 26 December - destination ETA
 V7 adds optional paired coordinates. RIDER_SPEED_KMH defaults to 20. Java 21 clean verify passed 66 tests, Node passed 2, localhost smoke passed with SSE delivery seconds 600 to 200 to 0. Support used FALLBACK. Next implement support hardening and verify provider mocks. Public ETA has not been checked.
+
+## 26 December - support
+67 Maven and 2 Node tests passed. Local smoke passed. Mocked tool exchange only. Set AI_CHAT_URL, AI_MODEL and AI_API_KEY on Render to verify live AI_TOOL. Next review security and validation, then simulator. Public smoke pending.

@@ -26,7 +26,7 @@ The app imports the local .env file. Environment variables take precedence. See 
 - JWT_SECRET_BASE64 needs at least 32 random bytes encoded in Base64. Generate with `openssl rand -base64 32`. Set PAYMENT_WEBHOOK_SECRET separately. Use the assessment value only for evaluation. PAYMENT_WEBHOOK_TOLERANCE_SECONDS defaults to 300.
 - EVAL_ENABLED defaults to false. Enable it only for assessment or local smoke runs. Anyone can create actors when it is enabled.
 - The worker polls every 500 ms. Configure DISPATCH_SEARCH_RADIUS_KM (10), RIDER_OFFLINE_SECONDS (60), DISPATCH_OFFER_TIMEOUT_SECONDS (30), DISPATCH_RETRY_DELAY_SECONDS (5) and DISPATCH_STALE_JOB_SECONDS (60).
-- Optional AI_CHAT_URL is a full HTTPS chat completions endpoint with function calling. Set AI_MODEL and AI_API_KEY together. The provider receives the question and authorized facts including rider location. Leave unset to use deterministic support.
+- Optional AI_CHAT_URL is a full HTTPS chat completions endpoint with function calling. Set AI_MODEL and AI_API_KEY together. In Render, open the web service Environment settings and set AI_CHAT_URL to the full HTTPS endpoint ending in /v1/chat/completions, AI_MODEL to a model ID supporting required tool calls, and AI_API_KEY to its secret bearer key. Save and redeploy. The provider receives the question, order ID, status history, payment, assignment and location freshness flags, ETAs and classification. Precise coordinates and rider IDs stay in the customer response. Each call has a six-second timeout. Leave unset to use deterministic support.
 
 ## Verify
 

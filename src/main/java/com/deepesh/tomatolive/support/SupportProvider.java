@@ -36,6 +36,18 @@ public class SupportProvider {
         this.key = key;
     }
 
+    // The application keeps precise location and rider identity in the customer response.
+    private record ToolFacts(String orderId, String status, String paymentStatus,
+                             boolean assigned, boolean freshLocation, Long pickupEtaSeconds,
+                             Long deliveryEtaSeconds, List<String> history, String delayReason) {
+        static ToolFacts from(Evidence evidence) {
+            var s = evidence.snapshot();
+            return new ToolFacts(s.orderId().toString(), s.status().name(), s.paymentStatus().name(),
+                    s.riderId() != null, s.location() != null, s.pickupEtaSeconds(), s.deliveryEtaSeconds(),
+                    s.history().stream().map(change -> change.status().name()).toList(), evidence.delayReason());
+        }
+    }
+
     Result ask(String question, Supplier<Evidence> tool) {
         if (key.isBlank() || model.isBlank() || endpoint.isBlank()) return null;
         try {
@@ -51,12 +63,14 @@ public class SupportProvider {
             var calls = reply.path("tool_calls");
             if (calls.size() != 1) return null;
             var call = calls.get(0);
+            if (!"function".equals(call.path("type").asString()) || !call.path("id").isString()
+                    || call.get("id").asString().isBlank()) return null;
             if (!"get_order".equals(call.path("function").path("name").asString())) return null;
             var args = json.readTree(call.path("function").path("arguments").asString());
             if (!args.isObject() || !args.isEmpty()) return null;
             Evidence evidence = tool.get();
             var output = Map.of("role", "tool", "tool_call_id", call.get("id").asString(),
-                    "content", json.writeValueAsString(evidence));
+                    "content", json.writeValueAsString(ToolFacts.from(evidence)));
             var focus = chat(Map.of("model", model, "messages", List.of(system, user, reply, output)))
                     .get("content").asString().trim();
             return Set.of("SUMMARY", "TRACKING", "DELAY").contains(focus) ? new Result(focus, evidence) : null;

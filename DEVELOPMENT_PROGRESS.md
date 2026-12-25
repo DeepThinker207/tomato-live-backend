@@ -32,3 +32,6 @@ V7 adds optional paired coordinates. RIDER_SPEED_KMH defaults to 20. Java 21 cle
 
 ## 26 December - defensive review
 Strict JWT expiry, JSON 401, sanitized exception logs, null item and total guards. Basic retained for compatibility. Java clean verify 69 passed, Node 2 passed and localhost smoke passed. History pattern check was limited. Do not reuse the historical assessment webhook secret. Next build and test the local simulator, starting small.
+
+## 26 December - simulator
+69 Java and 4 Node tests passed. Local smoke and 4/6 expiry scenario passed. Local 100/200 delivered 200 in 57.863 s, zero failures, duplicate assignments or capacity violations observed. PostgreSQL confirmed 201 distinct completed assignments including smoke. Next measure 100/300 over two minutes, check resource use and tune dispatch.

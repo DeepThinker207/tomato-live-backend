@@ -1,4 +1,5 @@
-import {createHmac, randomUUID, randomInt} from 'node:crypto';
+import {signedPayment} from './payment.mjs';
+import {randomUUID, randomInt} from 'node:crypto';
 import {setTimeout as wait} from 'node:timers/promises';
 import http from 'node:http';
 import https from 'node:https';
@@ -45,10 +46,8 @@ const order = await api('orders', buyer, {
   items:[{itemName:'Dosa', quantity:1, unitPrice:99}]
 }, {'Idempotency-Key': randomUUID()});
 if (order.status !== 'PAYMENT_PENDING' || order.total !== 99) throw Error('Unexpected new order');
-const event = {id:randomUUID(), type:'payment.succeeded', data:{order_id:order.id, amount:order.total}};
-const ts = Math.floor(Date.now()/1000);
-const mac = createHmac('sha256', secret).update(ts + '.' + JSON.stringify(event)).digest('hex');
-await api('payments/webhook', null, event, {'X-Signature':'t=' + ts + ',v1=' + mac});
+const payment = signedPayment(order, secret);
+await api('payments/webhook', null, payment.event, payment.headers);
 const path = 'orders/' + order.id;
 async function change(actor, status) {
   if ((await api(path + '/status', actor, {status})).status !== status) throw Error(status);

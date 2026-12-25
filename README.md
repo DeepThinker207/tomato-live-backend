@@ -90,3 +90,18 @@ See [architecture](ARCHITECTURE.md) for transaction boundaries and [progress](DE
 
 ChatGPT was used during project development and review. OpenCode implemented earlier backend modules and drafted dispatch. Codex recovered the working tree, corrected concurrency and test issues, implemented tracking, deployment configuration and support, and ran verification. The runtime AI provider is configured independently.
 See [the 20-minute walkthrough](WALKTHROUGH.md) for a file-by-file demo.
+
+## Local delivery simulator
+
+Start the app with EVAL_ENABLED=true and set the same PAYMENT_WEBHOOK_SECRET in the Node process. Use a dedicated local database and Redis instance. Runs leave actors, orders and offer history in place. Use a new seed or wait for earlier riders to go offline before repeating.
+
+```sh
+node --test scripts/simulator.test.mjs scripts/sse.test.mjs
+node scripts/simulator.mjs --riders 4 --orders 6 --restaurants 1 --customers 2 --expire 1 --duration 70
+node scripts/simulator.mjs --riders 100 --orders 200
+node scripts/simulator.mjs --riders 100 --orders 300 --spread-ms 120000 --duration 180 --seed 71
+```
+
+The default --base-url is http://localhost:8081. Keep load tests local. Other defaults are --restaurants 4, --customers 20, --capacity 2, --duration 180 (seconds including setup), --concurrency 12, --ping-ms 5000, --poll-ms 2000, --seed 42, --expire 0 and --spread-ms 0. Spread schedules submissions over the given window after actor creation. Duration caps the whole run. A deadline can leave unfinished orders. Seed controls starting coordinates and circular rider paths. IDs, signatures and scheduling vary. Pickup and delivery use short simulated waits.
+
+Each order uses one idempotency key. A transient failure can retry creation, the same signed event or polling once. Failed request attempts and retries are separate from unique order counts. Assignment latency runs from the READY response through the acceptance response. Throughput includes setup and drain time. Expirations count deliberately skipped offers followed by a replacement. Duplicate and capacity counters track observed successful responses and cannot prove database invariants by themselves.

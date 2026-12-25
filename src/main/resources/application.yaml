@@ -8,7 +8,7 @@ spring:
 
   # PostgreSQL connection
   datasource:
-    url: jdbc:postgresql://localhost:5433/${POSTGRES_DB}
+    url: ${JDBC_DATABASE_URL:jdbc:postgresql://localhost:5433/${POSTGRES_DB:tomato_live}}
     username: ${POSTGRES_USER}
     password: ${POSTGRES_PASSWORD}
 
@@ -29,17 +29,25 @@ spring:
   # Redis connection
   data:
     redis:
-      host: localhost
-      port: 6379
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      username: ${REDIS_USERNAME:}
+      password: ${REDIS_PASSWORD:}
+      ssl:
+        enabled: ${REDIS_TLS:false}
       timeout: 2s
 
 server:
-  port: 8081
+  port: ${PORT:8081}
+
+springdoc:
+  swagger-ui:
+    path: /docs
 
 management:
   endpoint:
     health:
-      show-details: always
+      show-details: never
 
 app:
   jwt:

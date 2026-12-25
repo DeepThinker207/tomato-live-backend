@@ -35,7 +35,7 @@ public class SecurityConfig {
                     authorize.requestMatchers(
                             HttpMethod.GET,
                             "/",
-                            "/actuator/health"
+                            "/actuator/health", "/docs", "/swagger-ui/**", "/v3/api-docs/**"
                     ).permitAll();
                     authorize.requestMatchers(HttpMethod.POST, "/api/payments/webhook").permitAll();
                     if (evalEnabled) {

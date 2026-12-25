@@ -188,6 +188,27 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void workerRotatesOffersWithoutPollingAndKeepsHistory() throws Exception {
+        User a = nearRider(1);
+        User b = nearRider(1);
+        riderLocationStore.update(b.getId(), new BigDecimal("28.63"), RESTAURANT_LNG, Instant.now());
+        UUID orderId = advanceToReady();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        assertThat(singlePendingOffer().getRider().getId()).isEqualTo(a.getId());
+        for (var next : List.of(b, a)) {
+            jdbcTemplate.update("UPDATE rider_offers SET expires_at = now() - interval '1 second' WHERE id = ?",
+                    singlePendingOffer().getId());
+            jdbcTemplate.update("UPDATE dispatch_jobs SET available_at = now() WHERE order_id = ?", orderId);
+            assertThat(dispatchService.processNextJob()).isTrue();
+            assertThat(singlePendingOffer().getRider().getId()).isEqualTo(next.getId());
+            assertThat(dispatchService.processNextJob()).isFalse();
+        }
+        assertThat(riderOfferRepository.findByOrder_IdAndStatus(orderId, RiderOfferStatus.EXPIRED)).hasSize(2);
+        assertThat(profile(a.getId()).getReservedOfferCount()).isOne();
+        assertThat(profile(b.getId()).getReservedOfferCount()).isZero();
+    }
+
+    @Test
     void expiresPendingOfferReleasesReservationAndRedispatchesAnotherRider() throws Exception {
         User first = nearRider(1);
         User second = nearRider(1);

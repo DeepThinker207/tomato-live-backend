@@ -23,7 +23,7 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     void appliesMigrationsAndCreatesCoreTables() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("5");
         assertThat(flyway.info().current().getState()).isEqualTo(MigrationState.SUCCESS);
 
         String[] tables = {
@@ -60,9 +60,9 @@ class FlywayMigrationIntegrationTest {
                 "SELECT count(*) FROM pg_constraint "
                         + "WHERE connamespace = 'public'::regnamespace AND contype = 'u' "
                         + "AND conname IN ('uq_idempotency_customer_key', 'dispatch_jobs_order_id_key', "
-                        + "'order_assignments_order_id_key', 'uq_rider_offer_order_rider')",
+                        + "'order_assignments_order_id_key')",
                 Integer.class);
-        assertThat(uniqueConstraints).isEqualTo(4);
+        assertThat(uniqueConstraints).isEqualTo(3);
 
         Integer partialUniqueIndexes = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' "

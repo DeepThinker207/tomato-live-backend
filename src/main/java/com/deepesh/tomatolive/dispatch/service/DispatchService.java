@@ -120,9 +120,15 @@ public class DispatchService {
                 restaurant.getLongitude().doubleValue(),
                 properties.searchRadiusKm());
 
-        for (UUID riderId : nearbyRiderIds) {
-            if (!riderLocationStore.isOnline(riderId, now)
-                    || riderOfferRepository.existsByOrder_IdAndRider_Id(orderId, riderId)) {
+        // First try new riders in distance order, then least recently offered.
+        var lastOffer = new java.util.HashMap<UUID, Instant>();
+        for (var past : riderOfferRepository.findByOrder_IdOrderByOfferedAtDesc(orderId)) {
+            lastOffer.putIfAbsent(past.getRider().getId(), past.getOfferedAt());
+        }
+        var candidates = new java.util.ArrayList<>(nearbyRiderIds);
+        candidates.sort(java.util.Comparator.comparing(id -> lastOffer.getOrDefault(id, Instant.MIN)));
+        for (UUID riderId : candidates) {
+            if (!riderLocationStore.isOnline(riderId, now)) {
                 continue;
             }
             Optional<RiderProfile> profile = riderProfileRepository.findByIdForUpdate(riderId);

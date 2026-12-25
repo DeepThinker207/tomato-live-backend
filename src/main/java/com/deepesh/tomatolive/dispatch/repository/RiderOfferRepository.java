@@ -38,5 +38,5 @@ public interface RiderOfferRepository extends JpaRepository<RiderOffer, UUID> {
                                         @Param("status") RiderOfferStatus status,
                                         @Param("now") Instant now);
 
-    boolean existsByOrder_IdAndRider_Id(UUID orderId, UUID riderId);
+    List<RiderOffer> findByOrder_IdOrderByOfferedAtDesc(UUID orderId);
 }

@@ -45,7 +45,31 @@ for (let i=0; i<40 && !offer; i++) {
 }
 if (!offer) throw Error('No matching offer within 40 polls');
 await api(rider + '/offers/' + offer.offer_id + '/accept', r, {});
+const auth = {Authorization:'Bearer ' + buyer.token, Accept:'text/event-stream'};
+const stream = await fetch(new URL('/api/' + path + '/track', base),
+  {headers:auth, signal:AbortSignal.timeout(30000), redirect:'error'});
+if (!stream.ok) throw Error('Tracking HTTP ' + stream.status);
+const reader = stream.body.pipeThrough(new TextDecoderStream()).getReader();
+async function until(pattern) {
+  let text = '';
+  while (!text.includes(pattern)) {
+    const chunk = await reader.read();
+    if (chunk.done) throw Error('Tracking ended early');
+    text += chunk.value;
+  }
+  return text;
+}
+const initial = await until('\n\n');
+if (!initial.includes('event:snapshot') || !initial.includes(r.id)) throw Error('Missing assignment');
+const help = await api('support/ask', buyer, {orderId:order.id, question:'Where is my order?'});
+if (help.facts.status !== 'READY' || help.facts.riderId !== r.id ||
+    !['FALLBACK','AI_TOOL'].includes(help.source)) throw Error('Ungrounded support response');
+console.log('Support', help.source);
 await change(r,'PICKED_UP');
+await until('PICKED_UP');
 await change(r,'DELIVERED');
+await until('DELIVERED');
+await reader.cancel();
+console.log('Tracking PASS');
 if ((await api(path, buyer)).status !== 'DELIVERED') throw Error('Customer readback failed');
 console.log('PASS', base.origin);

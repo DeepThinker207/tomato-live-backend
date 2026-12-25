@@ -1,38 +1,88 @@
 # Tomato Live
 
-Customer tracking uses GET /api/orders/{id}/track with a bearer token. SSE snapshots
-include pickupEtaSeconds based on straight-line distance to the restaurant at 20 km/h.
-It is null without fresh coordinates or after pickup. No destination coordinates are
-collected, so delivery ETA is unavailable. Reconnect after the five-minute stream timeout.
+A food delivery backend in one Java 21 / Spring Boot 4.2.1 application. PostgreSQL 16 stores orders, payment events and the dispatch queue. Redis 7 handles live rider locations. Maven, Flyway, Spring Security, JPA and Docker Compose support development and deployment.
 
-Tomato Live is a backend system for food delivery order
-management, automated rider dispatch, and live delivery tracking.
+## Run locally
 
-## Tech Stack
+Install JDK 21 and Docker with Compose. In PowerShell run the following commands from the project root.
 
-- Java
-- Spring Boot
-- Spring Security
-- PostgreSQL
-- Redis
-- Maven
+```powershell
+Copy-Item .env.example .env  # only if .env does not exist
+# Fill the required settings described below before starting.
+docker compose up -d postgres redis
+docker compose ps
+./mvnw -v
+./mvnw spring-boot:run
+```
 
-## Core Modules
+Use [Swagger UI](http://localhost:8081/docs), [OpenAPI JSON](http://localhost:8081/v3/api-docs) and [health](http://localhost:8081/actuator/health). Stop the app with Ctrl+C and use `docker compose stop` to keep volumes. Compose runs the two data services. It leaves 8080 and 5432 free.
 
-- Authentication and Authorization
-- Order Management
-- Payment Processing
-- Rider Management
-- Automated Dispatch
-- Live Order Tracking
-- AI-powered Customer Support
+### Configuration
 
-## Project Status
+The app imports the local .env file. Environment variables take precedence. See [.env.example](.env.example) for all defaults.
 
-Initial repository setup completed.
-Implementation is in progress.
+- Set POSTGRES_DB, POSTGRES_USER and POSTGRES_PASSWORD to match your volume. Flyway applies migrations on startup. Local JDBC uses port 5433. For hosting supply JDBC_DATABASE_URL including any required TLS options and set the database user and password separately.
+- PORT defaults to 8081. Set REDIS_HOST, REDIS_PORT, REDIS_USERNAME, REDIS_PASSWORD and REDIS_TLS for managed Redis. Local Redis uses localhost port 6379.
+- JWT_SECRET_BASE64 needs at least 32 random bytes encoded in Base64. Generate with `openssl rand -base64 32`. Set PAYMENT_WEBHOOK_SECRET separately. Use the assessment value only for evaluation. PAYMENT_WEBHOOK_TOLERANCE_SECONDS defaults to 300.
+- EVAL_ENABLED defaults to false. Enable it only for assessment or local smoke runs. Anyone can create actors when it is enabled.
+- The worker polls every 500 ms. Configure DISPATCH_SEARCH_RADIUS_KM (10), RIDER_OFFLINE_SECONDS (60), DISPATCH_OFFER_TIMEOUT_SECONDS (30), DISPATCH_RETRY_DELAY_SECONDS (5) and DISPATCH_STALE_JOB_SECONDS (60).
+- Optional AI_CHAT_URL is a full HTTPS chat completions endpoint with function calling. Set AI_MODEL and AI_API_KEY together. The provider receives the question and authorized facts including rider location. Leave unset to use deterministic support.
 
-## Documentation
+## Verify
 
-- README.md
-- ARCHITECTURE.md
+Run `./mvnw clean verify` with PostgreSQL and Redis running. Use dedicated development services, stop the app first and keep the dispatch queue free of unrelated jobs. Tests run real migrations, create temporary actors, process jobs and clean up their fixtures. For a focused run use `./mvnw "-Dtest=DispatchOfferIntegrationTest" test`.
+
+With Node 22+ and a running evaluator-enabled server, provide PAYMENT_WEBHOOK_SECRET in the shell environment. Node can load it from the local file.
+
+```sh
+node --env-file=.env scripts/smoke.mjs http://localhost:8081
+```
+
+Replace the URL with an authorized HTTPS target to test hosting. When AI is enabled the smoke test sends a support request to the configured provider. The script creates real actors and a delivered order, polls at most 40 times and leaves the data for inspection. It prints no signatures or tokens.
+
+## HTTP examples
+
+POST /api/eval/actors with Content-Type application/json.
+
+```json
+{"riders":2,"restaurants":1,"customers":1,"near":{"lat":28.61,"lng":77.21},"rider_capacity":2}
+```
+
+The response contains riders, restaurants and customers with IDs and tokens. Use the corresponding token as Authorization Bearer for each request. For POST /api/orders send the customer token, a unique Idempotency-Key and this JSON.
+
+```json
+{"restaurantId":"<restaurant UUID>","items":[{"itemName":"Dosa","quantity":1,"unitPrice":99}]}
+```
+
+POST /api/payments/webhook with X-Signature computed over the timestamp, a dot and the exact bytes. See [the smoke script](scripts/smoke.mjs) for signing.
+
+```json
+{"id":"<unique event>","type":"payment.succeeded","data":{"order_id":"<order UUID>","amount":99}}
+```
+
+1. Restaurant posts `{"status":"ACCEPTED"}` then `{"status":"READY"}` to /api/orders/{id}/status.
+2. Rider posts `{"latitude":28.61,"longitude":77.21}` every five seconds to /api/riders/{id}/location. GET /api/riders/{id}/offers, then POST /api/riders/{id}/offers/{offerId}/accept.
+3. Assigned rider posts PICKED_UP then DELIVERED to the order status endpoint.
+4. Customer can GET /api/orders/{id} or GET /api/orders/{id}/track with Accept text/event-stream. Reconnect after five minutes. ETA covers pickup in seconds at 20 km/h. Delivery coordinates are unavailable.
+5. Customer can POST `{"orderId":"<order UUID>","question":"Why is it late?"}` to /api/support/ask. AI_TOOL indicates a successful provider tool exchange. FALLBACK indicates deterministic output.
+
+## Deployment and status
+
+Build with `docker build -t tomato-live-backend:local .`. The multi-stage image compiles the application and runs Java as a non-root user. Run the verification command separately before building. Configure the host to supply the runtime settings above, route HTTPS to PORT, allow SSE without buffering and probe /actuator/health. A container needs network-accessible database and Redis addresses. Inside a container, localhost refers to the container itself.
+
+| Scope | Local status |
+| --- | --- |
+| M1 JWT and evaluator, M2 orders, M6 payment | Integration tested, including 100 riders and concurrent replay |
+| M3 locations and M4 dispatch | Redis GEO, expiry, reservations, assignment and capacity tested |
+| M5 tracking | SSE events and pickup ETA tested |
+| M7 support | Mock chat provider and deterministic fallback tested |
+| Hosting | No public deployment verified |
+
+Known limits include client-supplied prices, straight-line pickup estimates, per-subscriber polling and no live AI provider verification. Protect evaluator access outside the assessment. The assessment signing value appeared in earlier Git history and must never protect real payments.
+
+See [architecture](ARCHITECTURE.md) for transaction boundaries and [progress](DEVELOPMENT_PROGRESS.md) for verified checkpoints.
+
+## AI usage log
+
+ChatGPT was used during project development and review. OpenCode implemented earlier backend modules and drafted dispatch. Codex recovered the working tree, corrected concurrency and test issues, implemented tracking, deployment configuration and support, and ran verification. The runtime AI provider is configured independently.
+See [the 20-minute walkthrough](WALKTHROUGH.md) for a file-by-file demo.

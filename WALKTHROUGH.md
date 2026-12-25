@@ -1,0 +1,17 @@
+# 20-minute walkthrough
+
+Open these files under `src/main/java/com/deepesh/tomatolive/`. Spend two minutes on setup, twelve on the code, four on the smoke test and two on limitations.
+
+1. **Modular monolith** — `order/service/OrderStatusService.java`, `updateStatus`. “I kept orders, payments and dispatch in separate Java packages inside one application. When the restaurant marks an order ready, one transaction saves the change and queues the job.”
+2. **JWT** — `security/config/JwtConfig.java`, `jwtDecoder`, then `security/AuthenticatedActorResolver.java`, `resolve`. “Spring verifies the signature, issuer and expiry. I look up the user from the token subject and use the database role for access checks.”
+3. **Idempotency** — `order/service/OrderCreationService.java`, `createOrder`. “I lock the customer and key together. A retry gets the stored response. If the body changes under the same key, I return a conflict.”
+4. **Payment** — `payment/service/PaymentWebhookSignatureVerifier.java`, `verify`, then `payment/service/PaymentWebhookService.java`, `handle`. “I check the timestamp and sign the exact request bytes. A unique event ID, the payment and the order change commit together.”
+5. **Redis GEO** — `rider/location/RiderLocationStore.java`, `update`, `findNearby` and `isOnline`. “Redis lets me find nearby riders in distance order. I check when the server last heard from each rider because old coordinates can remain in the index.”
+6. **Async dispatch** — `dispatch/worker/DispatchWorker.java`, `poll`, then `dispatch/service/DispatchService.java`, `processNextJob`. “The restaurant request finishes after queuing work. Workers skip locked rows, and another worker can reclaim a stale job after a crash.”
+7. **Expiry** — `dispatch/service/DispatchService.java`, `processClaimedJob`. “Each offer lasts thirty seconds. The next run releases the old reservation and prioritizes riders who haven’t been offered this order yet.”
+8. **Double assignment** — `dispatch/service/RiderOfferService.java`, `acceptOffer`. “I lock the order before checking the offer and current assignment. PostgreSQL also allows only one assignment for each order.”
+9. **Capacity** — `rider/entity/RiderProfile.java`, `canReserve` and `activateReservation`, then `order/service/OrderStatusService.java`, `releaseAssignment`. “A pending offer holds one slot. Accepting converts the reservation into an active order. Delivery or cancellation releases the slot.”
+10. **Live tracking** — `tracking/TrackingController.java`, `open` and `refresh`, then `tracking/TrackingReader.java`, `pickupSeconds`. “I authenticate the owner and send a snapshot. The stream reads committed history every second. I estimate travel to the restaurant at twenty kilometers per hour. I can’t estimate delivery without a destination.”
+11. **Support** — `support/SupportController.java`, `ask` and `classify`, then `support/SupportProvider.java`, `ask`. “The model can request one predefined lookup. My server checks ownership again, supplies the facts and renders the selected answer. The fallback works without a model and is labeled separately.”
+
+For the demo, run the README smoke command and show the READY, tracking and DELIVERED checks. Open `src/test/java/com/deepesh/tomatolive/dispatch/DispatchOfferIntegrationTest.java` and show `twoOrdersRaceForLastReservationThenReleaseOnce`. Explain that a local mock verified tool calling and that a live provider and public deployment still need configuration.

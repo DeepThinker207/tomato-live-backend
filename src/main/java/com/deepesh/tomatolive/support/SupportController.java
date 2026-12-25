@@ -69,7 +69,8 @@ public class SupportController {
         String status = "Order " + s.status() + ". Payment " + s.paymentStatus() + ".";
         String tracking = (s.riderId() == null ? "No active rider." : "Rider assigned.")
                 + (s.pickupEtaSeconds() == null ? " Pickup ETA unavailable." :
-                " Estimated pickup in " + s.pickupEtaSeconds() + " seconds.") + " Delivery ETA unavailable.";
+                " Estimated pickup in " + s.pickupEtaSeconds() + " seconds.") + (s.deliveryEtaSeconds() == null
+                ? " Delivery ETA unavailable." : " Estimated delivery in " + s.deliveryEtaSeconds() + " seconds.");
         String delay = "Delay signal " + evidence.delayReason() + ".";
         String answer = switch (focus) {
             case "TRACKING" -> tracking + " " + status;

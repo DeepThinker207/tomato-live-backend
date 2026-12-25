@@ -48,7 +48,7 @@ class SupportProviderTest {
             var provider = new SupportProvider(new ObjectMapper(), "http://127.0.0.1:" + server.getAddress().getPort(),
                     "mock", UUID.randomUUID().toString());
             var snapshot = new Snapshot(UUID.randomUUID(), OrderStatus.READY, PaymentStatus.SUCCEEDED,
-                    null, null, null, List.of());
+                    null, null, null, null, List.of());
             var result = provider.ask("Why late?", () -> new SupportProvider.Evidence(snapshot, "NO_RIDER_AVAILABLE"));
             assertThat(result.focus()).isEqualTo("DELAY");
             assertThat(second.get()).contains("tool_call_id", "abc", snapshot.orderId().toString(),

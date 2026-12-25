@@ -63,7 +63,7 @@ POST /api/payments/webhook with X-Signature computed over the timestamp, a dot a
 1. Restaurant posts `{"status":"ACCEPTED"}` then `{"status":"READY"}` to /api/orders/{id}/status.
 2. Rider posts `{"latitude":28.61,"longitude":77.21}` every five seconds to /api/riders/{id}/location. GET /api/riders/{id}/offers, then POST /api/riders/{id}/offers/{offerId}/accept.
 3. Assigned rider posts PICKED_UP then DELIVERED to the order status endpoint.
-4. Customer can GET /api/orders/{id} or GET /api/orders/{id}/track with Accept text/event-stream. Reconnect after five minutes. ETA covers pickup in seconds at 20 km/h. Delivery coordinates are unavailable.
+4. Customer can GET /api/orders/{id} or GET /api/orders/{id}/track with Accept text/event-stream. Reconnect after five minutes. Include both deliveryLatitude and deliveryLongitude in the order body for delivery estimates. SSE snapshots provide pickupEtaSeconds and deliveryEtaSeconds. Unavailable estimates are null. RIDER_SPEED_KMH defaults to 20.
 5. Customer can POST `{"orderId":"<order UUID>","question":"Why is it late?"}` to /api/support/ask. AI_TOOL indicates a successful provider tool exchange. FALLBACK indicates deterministic output.
 
 ## Deployment and status
@@ -74,7 +74,7 @@ Build with `docker build -t tomato-live-backend:local .`. The multi-stage image 
 | --- | --- |
 | M1 JWT and evaluator, M2 orders, M6 payment | Integration tested, including 100 riders and concurrent replay |
 | M3 locations and M4 dispatch | Redis GEO, expiry, reservations, assignment and capacity tested |
-| M5 tracking | SSE events and pickup ETA tested |
+| M5 tracking | SSE events and pickup and delivery ETA tested |
 | M7 support | Mock chat provider and deterministic fallback tested |
 | Hosting | No public deployment verified |
 

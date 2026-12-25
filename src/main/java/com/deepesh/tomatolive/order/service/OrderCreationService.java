@@ -104,7 +104,8 @@ public class OrderCreationService {
                     itemRequest.quantity(), itemRequest.unitPrice(), subtotal));
         }
 
-        Order order = new Order(UUID.randomUUID(), customer, restaurant, total, DEFAULT_CURRENCY);
+        Order order = new Order(UUID.randomUUID(), customer, restaurant, total, DEFAULT_CURRENCY,
+                request.deliveryLatitude(), request.deliveryLongitude());
         items.forEach(order::addItem);
         orderRepository.save(order);
 

@@ -24,7 +24,7 @@ import java.util.UUID;
 public class TrackingReader {
     public record Change(OrderStatus status, Instant at) {}
     public record Snapshot(UUID orderId, OrderStatus status, PaymentStatus paymentStatus,
-                           UUID riderId, RiderLocationSnapshot location, Long pickupEtaSeconds,
+                           UUID riderId, RiderLocationSnapshot location, Long pickupEtaSeconds, Long deliveryEtaSeconds,
                            List<Change> history) {}
 
     private final OrderRepository orders;
@@ -32,8 +32,13 @@ public class TrackingReader {
     private final RiderLocationStore locations;
     private final OrderStatusHistoryRepository history;
 
+    private final double speedKmh;
+
     public TrackingReader(OrderRepository orders, OrderAssignmentRepository assignments,
-                          RiderLocationStore locations, OrderStatusHistoryRepository history) {
+                          RiderLocationStore locations, OrderStatusHistoryRepository history,
+                          @org.springframework.beans.factory.annotation.Value("${RIDER_SPEED_KMH:20}") double speedKmh) {
+        if (!Double.isFinite(speedKmh) || speedKmh <= 0) throw new IllegalArgumentException("Invalid rider speed");
+        this.speedKmh = speedKmh;
         this.orders = orders;
         this.assignments = assignments;
         this.locations = locations;
@@ -50,20 +55,42 @@ public class TrackingReader {
         var point = rider != null && locations.isOnline(rider, Instant.now())
                 ? locations.findLatest(rider).orElse(null) : null;
         var shop = order.getRestaurant();
-        Long eta = point != null && order.getStatus() == OrderStatus.READY
-                ? pickupSeconds(point, shop.getLatitude().doubleValue(), shop.getLongitude().doubleValue()) : null;
+        Long pickup = null;
+        Long delivery = null;
+        if (order.getStatus() == OrderStatus.DELIVERED) {
+            delivery = 0L;
+        } else if (point != null && (order.getStatus() == OrderStatus.READY
+                || order.getStatus() == OrderStatus.PICKED_UP)) {
+            double lat = point.latitude().doubleValue();
+            double lng = point.longitude().doubleValue();
+            double remaining = 0;
+            if (order.getStatus() == OrderStatus.READY) {
+                remaining = kilometers(lat, lng, shop.getLatitude().doubleValue(), shop.getLongitude().doubleValue());
+                pickup = seconds(remaining);
+                lat = shop.getLatitude().doubleValue();
+                lng = shop.getLongitude().doubleValue();
+            }
+            if (order.getDeliveryLatitude() != null) {
+                delivery = seconds(remaining + kilometers(lat, lng, order.getDeliveryLatitude().doubleValue(),
+                        order.getDeliveryLongitude().doubleValue()));
+            }
+        }
         var changes = history.findByOrder_IdOrderByChangedAtAsc(id).stream()
                 .map(h -> new Change(h.getNewStatus(), h.getChangedAt())).toList();
-        return new Snapshot(id, order.getStatus(), order.getPaymentStatus(), rider, point, eta, changes);
+        return new Snapshot(id, order.getStatus(), order.getPaymentStatus(), rider, point, pickup, delivery, changes);
     }
 
-    // Haversine distance at 20 km/h. The order contract has no delivery coordinates.
-    static long pickupSeconds(RiderLocationSnapshot point, double lat, double lng) {
-        double a = Math.toRadians(point.latitude().doubleValue());
+    private long seconds(double kilometers) {
+        return Math.round(kilometers * 3600 / speedKmh);
+    }
+
+    // Haversine great-circle distance.
+    public static double kilometers(double fromLat, double fromLng, double lat, double lng) {
+        double a = Math.toRadians(fromLat);
         double b = Math.toRadians(lat);
-        double dl = Math.toRadians(lng - point.longitude().doubleValue());
+        double dl = Math.toRadians(lng - fromLng);
         double h = Math.pow(Math.sin((b - a) / 2), 2)
                 + Math.cos(a) * Math.cos(b) * Math.pow(Math.sin(dl / 2), 2);
-        return Math.round(2 * 6371 * Math.asin(Math.sqrt(Math.min(1, h))) * 3600 / 20);
+        return 2 * 6371 * Math.asin(Math.sqrt(Math.min(1, h)));
     }
 }

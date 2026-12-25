@@ -41,7 +41,8 @@ const {riders:[r], restaurants:[shop], customers:[buyer]} = await api('eval/acto
 const rider = 'riders/' + r.id;
 await api(rider + '/location', r, {latitude:near.lat, longitude:near.lng});
 const order = await api('orders', buyer, {
-  restaurantId:shop.id, items:[{itemName:'Dosa', quantity:1, unitPrice:99}]
+  restaurantId:shop.id, deliveryLatitude:near.lat + 0.03, deliveryLongitude:near.lng,
+  items:[{itemName:'Dosa', quantity:1, unitPrice:99}]
 }, {'Idempotency-Key': randomUUID()});
 if (order.status !== 'PAYMENT_PENDING' || order.total !== 99) throw Error('Unexpected new order');
 const event = {id:randomUUID(), type:'payment.succeeded', data:{order_id:order.id, amount:order.total}};
@@ -99,14 +100,24 @@ try {
       initial.paymentStatus !== 'SUCCEEDED' || initial.riderId !== r.id) {
     throw Error('Unexpected tracking snapshot');
   }
+  if (!(initial.deliveryEtaSeconds > 0)) throw Error('Missing delivery ETA');
   console.log('INITIAL SNAPSHOT PARSED');
   const help = await api('support/ask', buyer, {orderId:order.id, question:'Where is my order?'});
   if (help.facts.orderId !== order.id || help.facts.status !== 'READY' || help.facts.riderId !== r.id ||
+      help.facts.deliveryEtaSeconds !== initial.deliveryEtaSeconds ||
       !['FALLBACK','AI_TOOL'].includes(help.source)) throw Error('Ungrounded support response');
   console.log('Support', help.source);
   for (const status of ['PICKED_UP', 'DELIVERED']) {
     await change(r, status);
     await nextEvent('status', status);
+    const snapshot = await nextEvent('snapshot', status);
+    if (status === 'PICKED_UP') {
+      await api(rider + '/location', r, {latitude:near.lat + 0.02, longitude:near.lng});
+      const moved = await nextEvent('snapshot', status);
+      if (moved.pickupEtaSeconds !== null || !(moved.deliveryEtaSeconds > 0 &&
+          moved.deliveryEtaSeconds < snapshot.deliveryEtaSeconds)) throw Error('ETA did not decrease');
+      console.log('Delivery ETA seconds', snapshot.deliveryEtaSeconds, moved.deliveryEtaSeconds);
+    } else if (snapshot.deliveryEtaSeconds !== 0) throw Error('Expected completed ETA');
   }
 } catch (error) {
   if (signal.aborted) throw Error(label + ' timed out after ' + (Date.now() - started) + 'ms');

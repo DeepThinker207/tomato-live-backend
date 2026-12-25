@@ -79,6 +79,31 @@ class OrderCreationIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void validatesAndPersistsDestinationAndDetectsConflictingReplay() throws Exception {
+        var base = requestFor(activeRestaurant.getId());
+        assertThat(objectMapper.writeValueAsString(base)).doesNotContain("delivery", "destinationComplete");
+        for (String pair : List.of("91,10", "12,-181", "12,", ",10", "12,10", "12,11")) {
+            var coords = pair.split(",", -1);
+            var request = new CreateOrderRequest(base.restaurantId(), base.items(),
+                    coords[0].isEmpty() ? null : new BigDecimal(coords[0]),
+                    coords[1].isEmpty() ? null : new BigDecimal(coords[1]));
+            mockMvc.perform(post("/api/orders")
+                            .with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD))
+                            .header("Idempotency-Key", "destination-key")
+                            .contentType(MediaType.APPLICATION_JSON)
+                            .content(objectMapper.writeValueAsString(request)))
+                    .andExpect(switch (pair) {
+                        case "12,10" -> status().isCreated();
+                        case "12,11" -> status().isConflict();
+                        default -> status().isBadRequest();
+                    });
+        }
+        var stored = orderRepository.findByCustomer_IdOrderByCreatedAtDesc(customer.getId()).getFirst();
+        assertThat(stored.getDeliveryLatitude()).isEqualByComparingTo("12");
+        assertThat(stored.getDeliveryLongitude()).isEqualByComparingTo("10");
+    }
+
+    @Test
     void replaysIdenticalRequestUsingSameIdempotencyKey() throws Exception {
         String body = objectMapper.writeValueAsString(requestFor(activeRestaurant.getId()));
 

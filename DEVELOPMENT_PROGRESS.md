@@ -23,3 +23,6 @@ a dedicated HTTP/1.1 socket. Local and public streams delivered PICKED_UP and DE
 65 Maven tests and 2 Node parser tests passed. Next: rerun node --test scripts/sse.test.mjs
 and the smoke script after transport changes. Live AI remains unverified.
 Assessment signing value remains in older Git history. Never use it outside testing.
+
+## 26 December - destination ETA
+V7 adds optional paired coordinates. RIDER_SPEED_KMH defaults to 20. Java 21 clean verify passed 66 tests, Node passed 2, localhost smoke passed with SSE delivery seconds 600 to 200 to 0. Support used FALLBACK. Next implement support hardening and verify provider mocks. Public ETA has not been checked.

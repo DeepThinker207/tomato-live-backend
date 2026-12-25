@@ -136,15 +136,20 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
         acceptOffer(rider, singlePendingOffer().getId()).andExpect(status().isOk());
         var response = mockMvc.perform(get(url).with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD)))
                 .andExpect(status().isOk()).andReturn().getResponse();
-        assertThat(response.getContentAsString()).contains("event:snapshot", "READY", "\"pickupEtaSeconds\":0");
+        assertThat(response.getContentAsString()).contains("event:snapshot", "READY", "\"pickupEtaSeconds\":0", "\"deliveryEtaSeconds\":600");
         riderLocationStore.update(rider.getId(), new BigDecimal("28.623900"), RESTAURANT_LNG, Instant.now());
         tracking.refresh();
-        assertThat(response.getContentAsString()).contains("28.6239", "\"pickupEtaSeconds\":200");
+        assertThat(response.getContentAsString()).contains("28.6239", "\"pickupEtaSeconds\":200", "\"deliveryEtaSeconds\":801");
         updateStatus(order, OrderStatus.PICKED_UP, rider.getEmail(), null).andExpect(status().isOk());
+        tracking.refresh();
+        assertThat(response.getContentAsString()).contains("\"deliveryEtaSeconds\":400");
+        riderLocationStore.update(rider.getId(), RESTAURANT_LAT, RESTAURANT_LNG, Instant.now().minusSeconds(120));
+        tracking.refresh();
+        assertThat(response.getContentAsString()).contains("\"deliveryEtaSeconds\":null");
         updateStatus(order, OrderStatus.DELIVERED, rider.getEmail(), null).andExpect(status().isOk());
         tracking.refresh();
         assertThat(response.getContentAsString()).contains("event:status", "PICKED_UP", "DELIVERED",
-                "\"pickupEtaSeconds\":null");
+                "\"pickupEtaSeconds\":null", "\"deliveryEtaSeconds\":0");
     }
 
     @Test
@@ -528,7 +533,8 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
                 new AuthenticatedActor(customer.getId(), Role.CUSTOMER),
                 "dispatch-key-" + KEY_SEQUENCE.incrementAndGet(),
                 new CreateOrderRequest(restaurant.getId(), List.of(
-                        new CreateOrderItemRequest("Dosa", 1, new BigDecimal("99.00"))))
+                        new CreateOrderItemRequest("Dosa", 1, new BigDecimal("99.00"))),
+                        new BigDecimal("28.643900"), RESTAURANT_LNG)
         ).response().id();
         sendSuccessfulPaymentWebhook(orderId, new BigDecimal("99.00"));
         updateStatus(orderId, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)

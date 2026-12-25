@@ -63,6 +63,19 @@ public class Order extends Auditable {
     protected Order() {
     }
 
+    private BigDecimal deliveryLatitude;
+    private BigDecimal deliveryLongitude;
+
+    public BigDecimal getDeliveryLatitude() { return deliveryLatitude; }
+    public BigDecimal getDeliveryLongitude() { return deliveryLongitude; }
+
+    public Order(UUID id, User customer, Restaurant restaurant, BigDecimal total, String currency,
+                 BigDecimal deliveryLatitude, BigDecimal deliveryLongitude) {
+        this(id, customer, restaurant, total, currency);
+        this.deliveryLatitude = deliveryLatitude;
+        this.deliveryLongitude = deliveryLongitude;
+    }
+
     public Order(UUID id, User customer, Restaurant restaurant, BigDecimal total, String currency) {
         this.id = id;
         this.customer = customer;

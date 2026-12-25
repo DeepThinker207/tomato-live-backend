@@ -23,7 +23,13 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     void appliesMigrationsAndCreatesCoreTables() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("6");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
+        assertThat(jdbcTemplate.queryForList("""
+                SELECT column_name FROM information_schema.columns
+                WHERE table_schema = 'public' AND table_name = 'orders'
+                AND column_name IN ('delivery_latitude', 'delivery_longitude')
+                AND is_nullable = 'YES' AND data_type = 'numeric'
+                """, String.class)).containsExactlyInAnyOrder("delivery_latitude", "delivery_longitude");
         assertThat(flyway.info().current().getState()).isEqualTo(MigrationState.SUCCESS);
 
         String[] tables = {

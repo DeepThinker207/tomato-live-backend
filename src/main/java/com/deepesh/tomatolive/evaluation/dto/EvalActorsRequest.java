@@ -28,7 +28,7 @@ public record EvalActorsRequest(
 
     @JsonIgnoreProperties(ignoreUnknown = false)
     public record NearCoordinates(
-            @NotNull @DecimalMin("-90.0") @DecimalMax("90.0") BigDecimal lat,
+            @NotNull @DecimalMin("-85.051128") @DecimalMax("85.051128") BigDecimal lat,
             @NotNull @DecimalMin("-180.0") @DecimalMax("180.0") BigDecimal lng
     ) {
 

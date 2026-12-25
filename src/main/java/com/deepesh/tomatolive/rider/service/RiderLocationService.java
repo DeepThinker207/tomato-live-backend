@@ -54,7 +54,8 @@ public class RiderLocationService {
         RiderLocation location = riderLocationRepository.findById(riderId).orElse(null);
         if (location == null) {
             riderLocationRepository.save(new RiderLocation(riderId, latitude, longitude, recordedAt));
-        } else {
+        } else if (!location.getRecordedAt().plusSeconds(60).isAfter(recordedAt)) {
+            // Redis serves live reads. PostgreSQL only needs a periodic checkpoint.
             location.update(latitude, longitude, recordedAt);
             riderLocationRepository.save(location);
         }

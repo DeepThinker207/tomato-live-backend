@@ -47,6 +47,7 @@ class RiderLocationIntegrationTest extends PostgresIntegrationTest {
         assertThat(riderLocationStore.isOnline(riderId, Instant.now())).isTrue();
         assertThat(riderLocationStore.findNearby(28.6139, 77.2090, 0.5)).contains(riderId);
 
+        jdbcTemplate.update("UPDATE rider_locations SET recorded_at = now() - interval '2 minutes' WHERE user_id = ?", riderId);
         Instant before = Instant.now();
         mockMvc.perform(post("/api/riders/{id}/location", riderId)
                         .header("Authorization", "Bearer " + token)
@@ -73,6 +74,17 @@ class RiderLocationIntegrationTest extends PostgresIntegrationTest {
         assertThat(snapshot.recordedAt()).isBetween(before.minusSeconds(1), after.plusSeconds(1));
         assertThat(riderLocationStore.isOnline(riderId, Instant.now())).isTrue();
         assertThat(riderLocationStore.findNearby(28.620123, 77.215456, 0.5)).contains(riderId);
+
+        mockMvc.perform(post("/api/riders/{id}/location", riderId)
+                        .header("Authorization", "Bearer " + token)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"latitude": 28.63, "longitude": 77.22}
+                                """))
+                .andExpect(status().isOk());
+        assertThat(riderLocationStore.findLatest(riderId).orElseThrow().latitude()).isEqualByComparingTo("28.63");
+        assertThat(riderLocationRepository.findById(riderId).orElseThrow().getRecordedAt())
+                .isEqualTo(persisted.getRecordedAt());
     }
 
     @Test
@@ -114,6 +126,9 @@ class RiderLocationIntegrationTest extends PostgresIntegrationTest {
         String token = actors.get("riders").get(0).get("token").asText();
 
         for (String body : new String[]{
+                """
+                {"latitude": 86, "longitude": 77.21}
+                """,
                 """
                 {"latitude": 90.000001, "longitude": 77.21}
                 """,

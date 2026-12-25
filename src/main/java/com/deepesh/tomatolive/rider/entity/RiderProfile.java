@@ -50,4 +50,37 @@ public class RiderProfile extends Auditable {
     public int getReservedOfferCount() {
         return reservedOfferCount;
     }
+
+    public boolean canReserve() {
+        return activeOrderCount + reservedOfferCount < capacity;
+    }
+
+    public void reserve() {
+        if (!canReserve()) {
+            throw new IllegalStateException("Rider capacity is exhausted.");
+        }
+        reservedOfferCount++;
+    }
+
+    public void releaseReservation() {
+        if (reservedOfferCount <= 0) {
+            throw new IllegalStateException("No reserved offer to release.");
+        }
+        reservedOfferCount--;
+    }
+
+    public void activateReservation() {
+        if (reservedOfferCount <= 0 || activeOrderCount >= capacity) {
+            throw new IllegalStateException("No reserved offer to activate.");
+        }
+        reservedOfferCount--;
+        activeOrderCount++;
+    }
+
+    public void releaseActiveOrder() {
+        if (activeOrderCount <= 0) {
+            throw new IllegalStateException("No active order to release.");
+        }
+        activeOrderCount--;
+    }
 }

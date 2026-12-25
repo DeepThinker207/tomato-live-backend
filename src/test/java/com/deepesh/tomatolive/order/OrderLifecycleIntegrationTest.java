@@ -2,6 +2,7 @@ package com.deepesh.tomatolive.order;
 
 import com.deepesh.tomatolive.common.enums.Role;
 import com.deepesh.tomatolive.dispatch.enums.DispatchJobStatus;
+import com.deepesh.tomatolive.dispatch.service.DispatchService;
 import com.deepesh.tomatolive.order.dto.CreateOrderItemRequest;
 import com.deepesh.tomatolive.order.dto.CreateOrderRequest;
 import com.deepesh.tomatolive.order.dto.UpdateOrderStatusRequest;
@@ -9,6 +10,9 @@ import com.deepesh.tomatolive.order.enums.OrderStatus;
 import com.deepesh.tomatolive.order.enums.PaymentStatus;
 import com.deepesh.tomatolive.order.service.OrderCreationService;
 import com.deepesh.tomatolive.restaurant.entity.Restaurant;
+import com.deepesh.tomatolive.rider.location.RiderLocationStore;
+import com.deepesh.tomatolive.rider.repository.RiderLocationRepository;
+import com.deepesh.tomatolive.rider.repository.RiderProfileRepository;
 import com.deepesh.tomatolive.security.AuthenticatedActor;
 import com.deepesh.tomatolive.support.PostgresIntegrationTest;
 import com.deepesh.tomatolive.support.TestFixtures;
@@ -30,18 +34,32 @@ import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.httpBasic;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
 
-    private static final String WEBHOOK_SECRET = "test_payment_webhook_secret";
+    @Autowired
+    private com.deepesh.tomatolive.payment.config.PaymentWebhookProperties webhook;
 
     private static final AtomicInteger KEY_SEQUENCE = new AtomicInteger();
 
     @Autowired
     private OrderCreationService orderCreationService;
+
+    @Autowired
+    private DispatchService dispatchService;
+
+    @Autowired
+    private RiderProfileRepository riderProfileRepository;
+
+    @Autowired
+    private RiderLocationRepository riderLocationRepository;
+
+    @Autowired
+    private RiderLocationStore riderLocationStore;
 
     @Autowired
     private ObjectMapper objectMapper;
@@ -60,7 +78,9 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
         otherCustomer = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.CUSTOMER));
         restaurantOwner = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.RESTAURANT));
         otherRestaurantOwner = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.RESTAURANT));
-        rider = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.RIDER));
+        rider = track(TestFixtures.createRider(userRepository, passwordEncoder,
+                riderProfileRepository, riderLocationRepository, riderLocationStore,
+                2, new BigDecimal("28.613900"), new BigDecimal("77.209000")));
         admin = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.ADMIN));
         restaurant = track(TestFixtures.createRestaurant(restaurantRepository, restaurantOwner, true));
     }
@@ -90,6 +110,8 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
                     assertThat(job.getAttempts()).isZero();
                     assertThat(job.getAvailableAt()).isNotNull();
                 });
+
+        assignRider(orderId);
 
         updateStatus(orderId, OrderStatus.PICKED_UP, rider.getEmail(), null)
                 .andExpect(status().isOk())
@@ -130,6 +152,7 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
         updateStatus(deliveredOrder, OrderStatus.READY, restaurantOwner.getEmail(), null)
                 .andExpect(status().isOk());
+        assignRider(deliveredOrder);
         updateStatus(deliveredOrder, OrderStatus.PICKED_UP, rider.getEmail(), null)
                 .andExpect(status().isOk());
         updateStatus(deliveredOrder, OrderStatus.DELIVERED, rider.getEmail(), null)
@@ -264,7 +287,7 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
 
     private String hmac(long timestamp, String payload) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(WEBHOOK_SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        mac.init(new SecretKeySpec(webhook.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         return HexFormat.of().formatHex(mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8)));
     }
 
@@ -274,6 +297,28 @@ class OrderLifecycleIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(status().isOk());
         updateStatus(orderId, OrderStatus.READY, restaurantOwner.getEmail(), null)
                 .andExpect(status().isOk());
+    }
+
+    private void assignRider(UUID orderId) throws Exception {
+        String offerId = null;
+        for (int attempt = 0; attempt < 5 && offerId == null; attempt++) {
+            assertThat(dispatchService.processNextJob()).isTrue();
+            String offersJson = mockMvc.perform(get("/api/riders/{id}/offers", rider.getId())
+                            .with(httpBasic(rider.getEmail(), TestFixtures.TEST_PASSWORD)))
+                    .andExpect(status().isOk())
+                    .andReturn().getResponse().getContentAsString();
+            for (var offer : objectMapper.readTree(offersJson).get("offers")) {
+                if (offer.get("order_id").asString().equals(orderId.toString())) {
+                    offerId = offer.get("offer_id").asString();
+                    break;
+                }
+            }
+        }
+        assertThat(offerId).as("offer for order " + orderId).isNotNull();
+        mockMvc.perform(post("/api/riders/{id}/offers/{offerId}/accept", rider.getId(), offerId)
+                        .with(httpBasic(rider.getEmail(), TestFixtures.TEST_PASSWORD)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.order_id").value(orderId.toString()));
     }
 
     private org.springframework.test.web.servlet.ResultActions updateStatus(

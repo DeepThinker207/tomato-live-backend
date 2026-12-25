@@ -1,0 +1,147 @@
+package com.deepesh.tomatolive.dispatch.service;
+
+import com.deepesh.tomatolive.common.exception.ApiException;
+import com.deepesh.tomatolive.common.exception.ErrorCode;
+import com.deepesh.tomatolive.dispatch.config.DispatchProperties;
+import com.deepesh.tomatolive.dispatch.entity.DispatchJob;
+import com.deepesh.tomatolive.dispatch.entity.RiderOffer;
+import com.deepesh.tomatolive.dispatch.enums.RiderOfferStatus;
+import com.deepesh.tomatolive.dispatch.repository.DispatchJobRepository;
+import com.deepesh.tomatolive.dispatch.repository.OrderAssignmentRepository;
+import com.deepesh.tomatolive.dispatch.repository.RiderOfferRepository;
+import com.deepesh.tomatolive.order.entity.Order;
+import com.deepesh.tomatolive.order.enums.OrderStatus;
+import com.deepesh.tomatolive.order.repository.OrderRepository;
+import com.deepesh.tomatolive.restaurant.entity.Restaurant;
+import com.deepesh.tomatolive.restaurant.repository.RestaurantRepository;
+import com.deepesh.tomatolive.rider.entity.RiderProfile;
+import com.deepesh.tomatolive.rider.location.RiderLocationStore;
+import com.deepesh.tomatolive.rider.repository.RiderProfileRepository;
+import com.deepesh.tomatolive.user.repository.UserRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+@Service
+public class DispatchService {
+
+    private final DispatchJobRepository dispatchJobRepository;
+    private final OrderRepository orderRepository;
+    private final OrderAssignmentRepository orderAssignmentRepository;
+    private final RiderOfferRepository riderOfferRepository;
+    private final RiderProfileRepository riderProfileRepository;
+    private final RestaurantRepository restaurantRepository;
+    private final RiderLocationStore riderLocationStore;
+    private final RiderOfferService riderOfferService;
+    private final UserRepository userRepository;
+    private final DispatchProperties properties;
+    private final TransactionTemplate transactionTemplate;
+    private final String workerId = UUID.randomUUID().toString();
+
+    public DispatchService(DispatchJobRepository dispatchJobRepository,
+                           OrderRepository orderRepository,
+                           OrderAssignmentRepository orderAssignmentRepository,
+                           RiderOfferRepository riderOfferRepository,
+                           RiderProfileRepository riderProfileRepository,
+                           RestaurantRepository restaurantRepository,
+                           RiderLocationStore riderLocationStore,
+                           RiderOfferService riderOfferService,
+                           UserRepository userRepository,
+                           DispatchProperties properties,
+                           PlatformTransactionManager transactionManager) {
+        this.dispatchJobRepository = dispatchJobRepository;
+        this.orderRepository = orderRepository;
+        this.orderAssignmentRepository = orderAssignmentRepository;
+        this.riderOfferRepository = riderOfferRepository;
+        this.riderProfileRepository = riderProfileRepository;
+        this.restaurantRepository = restaurantRepository;
+        this.riderLocationStore = riderLocationStore;
+        this.riderOfferService = riderOfferService;
+        this.userRepository = userRepository;
+        this.properties = properties;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
+    }
+
+    public boolean processNextJob() {
+        UUID jobId = transactionTemplate.execute(status -> claimNextJob());
+        if (jobId == null) {
+            return false;
+        }
+        transactionTemplate.executeWithoutResult(status -> processClaimedJob(jobId));
+        return true;
+    }
+
+    private UUID claimNextJob() {
+        Instant now = Instant.now();
+        Optional<DispatchJob> claimed = dispatchJobRepository.claimNext(
+                now, now.minusSeconds(properties.staleJobSeconds()));
+        if (claimed.isEmpty()) {
+            return null;
+        }
+        DispatchJob job = claimed.get();
+        job.markProcessing(now, workerId);
+        dispatchJobRepository.save(job);
+        return job.getId();
+    }
+
+    private void processClaimedJob(UUID jobId) {
+        UUID orderId = dispatchJobRepository.findOrderId(jobId)
+                .orElseThrow(() -> new ApiException(ErrorCode.CONFLICT));
+        Order order = orderRepository.findByIdForUpdate(orderId)
+                .orElseThrow(() -> new ApiException(ErrorCode.ORDER_NOT_FOUND));
+        // Acceptance may have completed the job between claim and order lock.
+        DispatchJob job = dispatchJobRepository.lockClaim(jobId, workerId).orElse(null);
+        if (job == null) {
+            return;
+        }
+        Instant now = Instant.now();
+        riderOfferService.expirePendingOffersForOrder(orderId, now);
+        var pending = riderOfferRepository.findByOrder_IdAndStatus(orderId, RiderOfferStatus.PENDING);
+        if (!pending.isEmpty()) {
+            job.markRetry(pending.getFirst().getExpiresAt(), null);
+            return;
+        }
+        if (order.getStatus() != OrderStatus.READY
+                || orderAssignmentRepository.existsByOrder_Id(orderId)) {
+            job.markCompleted();
+            dispatchJobRepository.save(job);
+            return;
+        }
+
+        Restaurant restaurant = restaurantRepository.findById(order.getRestaurantId())
+                .orElseThrow(() -> new ApiException(ErrorCode.RESTAURANT_NOT_FOUND));
+        List<UUID> nearbyRiderIds = riderLocationStore.findNearby(
+                restaurant.getLatitude().doubleValue(),
+                restaurant.getLongitude().doubleValue(),
+                properties.searchRadiusKm());
+
+        for (UUID riderId : nearbyRiderIds) {
+            if (!riderLocationStore.isOnline(riderId, now)
+                    || riderOfferRepository.existsByOrder_IdAndRider_Id(orderId, riderId)) {
+                continue;
+            }
+            Optional<RiderProfile> profile = riderProfileRepository.findByIdForUpdate(riderId);
+            if (profile.isEmpty() || !profile.get().canReserve()) {
+                continue;
+            }
+            RiderProfile riderProfile = profile.get();
+            riderProfile.reserve();
+            Instant expiresAt = now.plusSeconds(properties.offerTimeoutSeconds());
+            RiderOffer offer = new RiderOffer(
+                    UUID.randomUUID(), order, userRepository.getReferenceById(riderId), now, expiresAt);
+            riderOfferRepository.save(offer);
+            riderProfileRepository.save(riderProfile);
+            job.markRetry(expiresAt.plusMillis(250), null);
+            dispatchJobRepository.save(job);
+            return;
+        }
+
+        job.markRetry(now.plusSeconds(properties.retryDelaySeconds()), "No eligible rider available");
+        dispatchJobRepository.save(job);
+    }
+}

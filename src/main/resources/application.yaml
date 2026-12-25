@@ -59,3 +59,10 @@ app:
       snapshot-key-prefix: "tomato:riders:location:"
       channel-prefix: "tomato:riders:location:channel:"
       offline-seconds: ${RIDER_OFFLINE_SECONDS:60}
+  dispatch:
+    worker-enabled: ${DISPATCH_WORKER_ENABLED:true}
+    poll-interval-ms: ${DISPATCH_POLL_INTERVAL_MS:500}
+    search-radius-km: ${DISPATCH_SEARCH_RADIUS_KM:10}
+    offer-timeout-seconds: ${DISPATCH_OFFER_TIMEOUT_SECONDS:30}
+    retry-delay-seconds: ${DISPATCH_RETRY_DELAY_SECONDS:5}
+    stale-job-seconds: ${DISPATCH_STALE_JOB_SECONDS:60}

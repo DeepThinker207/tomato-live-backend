@@ -31,7 +31,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class PaymentWebhookIntegrationTest extends PostgresIntegrationTest {
 
-    private static final String SECRET = "test_payment_webhook_secret";
+    @Autowired
+    private com.deepesh.tomatolive.payment.config.PaymentWebhookProperties webhook;
 
     @Autowired
     private OrderCreationService orderCreationService;
@@ -186,7 +187,7 @@ class PaymentWebhookIntegrationTest extends PostgresIntegrationTest {
 
     private String hmac(long timestamp, String payload) throws Exception {
         Mac mac = Mac.getInstance("HmacSHA256");
-        mac.init(new SecretKeySpec(SECRET.getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
+        mac.init(new SecretKeySpec(webhook.secret().getBytes(StandardCharsets.UTF_8), "HmacSHA256"));
         return HexFormat.of().formatHex(mac.doFinal((timestamp + "." + payload).getBytes(StandardCharsets.UTF_8)));
     }
 }

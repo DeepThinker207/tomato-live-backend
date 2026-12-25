@@ -3,6 +3,7 @@ package com.deepesh.tomatolive.order.service;
 import com.deepesh.tomatolive.common.enums.Role;
 import com.deepesh.tomatolive.common.exception.ApiException;
 import com.deepesh.tomatolive.common.exception.ErrorCode;
+import com.deepesh.tomatolive.dispatch.repository.OrderAssignmentRepository;
 import com.deepesh.tomatolive.order.entity.Order;
 import com.deepesh.tomatolive.order.enums.OrderStatus;
 import com.deepesh.tomatolive.order.enums.PaymentStatus;
@@ -13,13 +14,19 @@ import org.springframework.stereotype.Component;
 @Component
 public class OrderStatusTransitionValidator {
 
+    private final OrderAssignmentRepository orderAssignmentRepository;
+
+    public OrderStatusTransitionValidator(OrderAssignmentRepository orderAssignmentRepository) {
+        this.orderAssignmentRepository = orderAssignmentRepository;
+    }
+
     public void validate(Order order, OrderStatus target, AuthenticatedActor actor, String reason) {
         OrderStatus current = order.getStatus();
         if (!OrderStateMachine.canTransition(current, target)) {
             throw new ApiException(ErrorCode.INVALID_ORDER_TRANSITION);
         }
 
-        assertOwnership(order, actor);
+        assertOwnership(order, target, actor);
         assertRoleAuthorization(order, target, actor);
 
         if (target == OrderStatus.CANCELLED && (reason == null || reason.isBlank())) {
@@ -34,7 +41,7 @@ public class OrderStatusTransitionValidator {
         }
     }
 
-    private void assertOwnership(Order order, AuthenticatedActor actor) {
+    private void assertOwnership(Order order, OrderStatus target, AuthenticatedActor actor) {
         if (actor.role() == Role.CUSTOMER && !order.getCustomerId().equals(actor.userId())) {
             throw new ApiException(ErrorCode.ORDER_NOT_FOUND);
         }
@@ -43,6 +50,11 @@ public class OrderStatusTransitionValidator {
             if (owner == null || !owner.getId().equals(actor.userId())) {
                 throw new ApiException(ErrorCode.ORDER_NOT_FOUND);
             }
+        }
+        if (actor.role() == Role.RIDER
+                && (target == OrderStatus.PICKED_UP || target == OrderStatus.DELIVERED)
+                && !orderAssignmentRepository.existsByOrder_IdAndRider_Id(order.getId(), actor.userId())) {
+            throw new ApiException(ErrorCode.ORDER_NOT_FOUND);
         }
     }
 

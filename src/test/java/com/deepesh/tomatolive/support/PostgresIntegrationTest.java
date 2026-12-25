@@ -25,7 +25,10 @@ import java.util.UUID;
 
 @SpringBootTest
 @AutoConfigureMockMvc
-@TestPropertySource(properties = "app.payment.webhook.secret=test_payment_webhook_secret")
+@TestPropertySource(properties = {
+        "app.payment.webhook.secret=test_payment_webhook_secret",
+        "app.dispatch.worker-enabled=false"
+})
 public abstract class PostgresIntegrationTest {
 
     @Autowired
@@ -91,6 +94,10 @@ public abstract class PostgresIntegrationTest {
             jdbcTemplate.update("DELETE FROM order_items WHERE order_id IN "
                     + "(SELECT id FROM orders WHERE customer_id = ANY(?))", (Object) users);
             jdbcTemplate.update("DELETE FROM dispatch_jobs WHERE order_id IN "
+                    + "(SELECT id FROM orders WHERE customer_id = ANY(?))", (Object) users);
+            jdbcTemplate.update("DELETE FROM order_assignments WHERE order_id IN "
+                    + "(SELECT id FROM orders WHERE customer_id = ANY(?))", (Object) users);
+            jdbcTemplate.update("DELETE FROM rider_offers WHERE order_id IN "
                     + "(SELECT id FROM orders WHERE customer_id = ANY(?))", (Object) users);
             jdbcTemplate.update("DELETE FROM orders WHERE customer_id = ANY(?)", (Object) users);
         }

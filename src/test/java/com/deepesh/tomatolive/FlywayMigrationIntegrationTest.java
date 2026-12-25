@@ -12,7 +12,7 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-@SpringBootTest
+@SpringBootTest(properties = "app.dispatch.worker-enabled=false")
 class FlywayMigrationIntegrationTest {
 
     @Autowired
@@ -23,13 +23,14 @@ class FlywayMigrationIntegrationTest {
 
     @Test
     void appliesMigrationsAndCreatesCoreTables() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("3");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("4");
         assertThat(flyway.info().current().getState()).isEqualTo(MigrationState.SUCCESS);
 
         String[] tables = {
                 "users", "restaurants", "orders", "order_items",
                 "idempotency_records", "order_status_history", "dispatch_jobs",
-                "rider_profiles", "rider_locations", "payment_webhook_events"
+                "rider_profiles", "rider_locations", "payment_webhook_events",
+                "rider_offers", "order_assignments"
         };
         for (String table : tables) {
             Integer count = jdbcTemplate.queryForObject(
@@ -58,9 +59,16 @@ class FlywayMigrationIntegrationTest {
         Integer uniqueConstraints = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM pg_constraint "
                         + "WHERE connamespace = 'public'::regnamespace AND contype = 'u' "
-                        + "AND conname IN ('uq_idempotency_customer_key', 'dispatch_jobs_order_id_key')",
+                        + "AND conname IN ('uq_idempotency_customer_key', 'dispatch_jobs_order_id_key', "
+                        + "'order_assignments_order_id_key', 'uq_rider_offer_order_rider')",
                 Integer.class);
-        assertThat(uniqueConstraints).isEqualTo(2);
+        assertThat(uniqueConstraints).isEqualTo(4);
+
+        Integer partialUniqueIndexes = jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM pg_indexes WHERE schemaname = 'public' "
+                        + "AND indexname = 'uq_rider_offer_one_pending_per_order'",
+                Integer.class);
+        assertThat(partialUniqueIndexes).isEqualTo(1);
 
         Integer numericColumns = jdbcTemplate.queryForObject(
                 "SELECT count(*) FROM information_schema.columns "

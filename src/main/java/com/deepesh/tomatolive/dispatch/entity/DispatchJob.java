@@ -88,4 +88,33 @@ public class DispatchJob extends Auditable {
     public String getLastError() {
         return lastError;
     }
+
+    public void markProcessing(Instant now, String workerId) {
+        this.status = DispatchJobStatus.PROCESSING;
+        this.attempts = this.attempts + 1;
+        this.lockedAt = now;
+        this.lockedBy = workerId;
+    }
+
+    public void markCompleted() {
+        this.status = DispatchJobStatus.COMPLETED;
+        this.lockedAt = null;
+        this.lockedBy = null;
+        this.lastError = null;
+    }
+
+    public void markRetry(Instant availableAt, String lastError) {
+        this.status = DispatchJobStatus.RETRY;
+        this.availableAt = availableAt;
+        this.lockedAt = null;
+        this.lockedBy = null;
+        this.lastError = lastError;
+    }
+
+    public void markFailed(String lastError) {
+        this.status = DispatchJobStatus.FAILED;
+        this.lockedAt = null;
+        this.lockedBy = null;
+        this.lastError = lastError;
+    }
 }

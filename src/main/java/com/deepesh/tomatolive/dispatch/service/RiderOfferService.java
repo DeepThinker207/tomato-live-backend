@@ -139,8 +139,16 @@ public class RiderOfferService {
 
     @Transactional
     public void expirePendingOffersForRider(UUID riderId, Instant now) {
-        riderOfferRepository.findExpiredOrderIdsForRider(riderId, RiderOfferStatus.PENDING, now)
-                .forEach(orderId -> expirePendingOffersForOrder(orderId, now));
+        // Acquire every order lock in database UUID order before touching the profile.
+        // Otherwise a second acceptance can hold the next order while waiting on this rider.
+        var ids = riderOfferRepository.findExpiredOrderIdsForRider(riderId, RiderOfferStatus.PENDING, now);
+        ids.forEach(orderRepository::findByIdForUpdate);
+        for (UUID id : ids) {
+            riderOfferRepository.findByOrder_IdAndStatus(id, RiderOfferStatus.PENDING).stream()
+                    .filter(offer -> offer.getRider().getId().equals(riderId))
+                    .filter(offer -> !offer.getExpiresAt().isAfter(now))
+                    .forEach(offer -> expireOffer(offer, now));
+        }
     }
 
     private void expireOffer(RiderOffer offer, Instant now) {

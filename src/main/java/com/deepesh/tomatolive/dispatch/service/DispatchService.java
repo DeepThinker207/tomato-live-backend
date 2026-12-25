@@ -131,7 +131,7 @@ public class DispatchService {
             if (!riderLocationStore.isOnline(riderId, now)) {
                 continue;
             }
-            Optional<RiderProfile> profile = riderProfileRepository.findByIdForUpdate(riderId);
+            Optional<RiderProfile> profile = riderProfileRepository.tryLockAvailable(riderId);
             if (profile.isEmpty() || !profile.get().canReserve()) {
                 continue;
             }

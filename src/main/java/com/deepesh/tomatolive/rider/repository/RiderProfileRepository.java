@@ -15,4 +15,12 @@ public interface RiderProfileRepository extends JpaRepository<RiderProfile, UUID
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select p from RiderProfile p where p.userId = :id")
     Optional<RiderProfile> findByIdForUpdate(@Param("id") UUID id);
+
+    // Two workers may rank the same profiles in opposite distance order.
+    @Query(value = """
+            SELECT * FROM rider_profiles WHERE user_id = :id
+            AND active_order_count + reserved_offer_count < capacity
+            FOR UPDATE SKIP LOCKED
+            """, nativeQuery = true)
+    Optional<RiderProfile> tryLockAvailable(@Param("id") UUID id);
 }

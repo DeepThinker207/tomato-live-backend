@@ -367,6 +367,51 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
     }
 
     @Test
+    void simultaneousPollsReleaseMultipleExpiredReservationsOnce() throws Exception {
+        User rider = nearRider(2);
+        UUID one = advanceToReady();
+        UUID two = advanceToReady();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        assertThat(profile(rider.getId()).getReservedOfferCount()).isEqualTo(2);
+        jdbcTemplate.update("UPDATE rider_offers SET expires_at = now() - interval '10 seconds' WHERE rider_id = ?",
+                rider.getId());
+        var actor = new AuthenticatedActor(rider.getId(), Role.RIDER);
+        java.util.concurrent.Callable<Integer> poll = () -> riderOfferService.getOffers(actor, rider.getId()).offers().size();
+        assertThat(race(poll, poll)).containsExactly(0, 0);
+        assertThat(profile(rider.getId()).getReservedOfferCount()).isZero();
+        for (UUID id : List.of(one, two)) {
+            assertThat(riderOfferRepository.findByOrder_IdAndStatus(id, RiderOfferStatus.EXPIRED)).hasSize(1);
+        }
+    }
+
+    @Test
+    void workerSkipsBusyProfileAndReservesNextRider() throws Exception {
+        User nearest = nearRider(1);
+        User next = nearRider(1);
+        riderLocationStore.update(next.getId(), new BigDecimal("28.63"), RESTAURANT_LNG, Instant.now());
+        advanceToReady();
+        try (var connection = jdbcTemplate.getDataSource().getConnection()) {
+            connection.setAutoCommit(false);
+            try (var lock = connection.prepareStatement("SELECT user_id FROM rider_profiles WHERE user_id = ? FOR UPDATE")) {
+                lock.setObject(1, nearest.getId());
+                lock.executeQuery().close();
+                var executor = Executors.newSingleThreadExecutor();
+                try {
+                    assertThat(executor.submit(dispatchService::processNextJob)
+                            .get(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
+                } finally {
+                    connection.rollback();
+                    executor.shutdownNow();
+                }
+            }
+        }
+        assertThat(singlePendingOffer().getRider().getId()).isEqualTo(next.getId());
+        assertThat(profile(nearest.getId()).getReservedOfferCount()).isZero();
+        assertThat(profile(next.getId()).getReservedOfferCount()).isOne();
+    }
+
+    @Test
     void twoOrdersRaceForLastReservationThenReleaseOnce() throws Exception {
         User rider = nearRider(1);
         UUID one = advanceToReady();

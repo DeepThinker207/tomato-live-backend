@@ -77,6 +77,8 @@ Candidates come from Redis within 10 km of the restaurant, nearest first. Fresh 
 
 RiderOfferService.acceptOffer reads the order ID before locking the order, rider profile and offer. It verifies ownership, status, expiry and capacity under lock. A late request returns a conflict and commits the expired state and reservation release. Acceptance changes a reservation into an active count, inserts a unique assignment and completes the job. Delivery or cancellation releases capacity under the order lock. Database checks require nonnegative counts and a combined count within capacity. Reserving during dispatch prevents two valid offers for a final slot but ties up capacity until expiry.
 
+Polling several expired offers locks all affected orders in UUID order before updating the rider profile. Workers skip busy profiles during selection to avoid waiting on candidates in opposite distance order.
+
 ## Tracking and support
 
 TrackingController.open checks the customer before opening SSE. TrackingReader.read uses a repeatable-read snapshot of order, assignment and history plus the last fresh Redis position. Once a second, refresh emits missed status entries followed by changed snapshots. Location pings between reads can coalesce. Heartbeats run every 15 seconds. Terminal states, errors, completion and the five-minute timeout remove subscribers. Reconnect for a new snapshot. Polling per subscriber keeps this implementation simple for small loads.

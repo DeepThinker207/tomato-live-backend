@@ -46,3 +46,5 @@ app:
     issuer: tomato-live
     access-token-ttl: 1h
     secret-base64: ${JWT_SECRET_BASE64}
+  eval:
+    enabled: ${EVAL_ENABLED:false}

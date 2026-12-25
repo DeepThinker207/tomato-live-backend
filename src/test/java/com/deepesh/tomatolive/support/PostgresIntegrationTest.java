@@ -90,6 +90,9 @@ public abstract class PostgresIntegrationTest {
             jdbcTemplate.update("DELETE FROM restaurants WHERE id = ANY(?)", (Object) restaurants);
         }
         if (users.length > 0) {
+            jdbcTemplate.update("DELETE FROM rider_locations WHERE user_id = ANY(?)", (Object) users);
+            jdbcTemplate.update("DELETE FROM rider_profiles WHERE user_id = ANY(?)", (Object) users);
+            jdbcTemplate.update("DELETE FROM restaurants WHERE owner_user_id = ANY(?)", (Object) users);
             jdbcTemplate.update("DELETE FROM users WHERE id = ANY(?)", (Object) users);
         }
 

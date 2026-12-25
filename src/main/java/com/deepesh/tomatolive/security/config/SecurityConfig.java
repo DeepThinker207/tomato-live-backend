@@ -1,5 +1,6 @@
 package com.deepesh.tomatolive.security.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.Customizer;
@@ -16,6 +17,12 @@ import org.springframework.http.HttpMethod;
 @EnableWebSecurity
 public class SecurityConfig {
 
+    private final boolean evalEnabled;
+
+    public SecurityConfig(@Value("${app.eval.enabled:false}") boolean evalEnabled) {
+        this.evalEnabled = evalEnabled;
+    }
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
@@ -24,14 +31,17 @@ public class SecurityConfig {
                 .httpBasic(Customizer.withDefaults())
                 .oauth2ResourceServer(oauth2 -> oauth2.jwt(Customizer.withDefaults()))
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers(
-                                HttpMethod.GET,
-                                "/",
-                                "/actuator/health"
-                        ).permitAll()
-                        .anyRequest().authenticated()
-                );
+                .authorizeHttpRequests(authorize -> {
+                    authorize.requestMatchers(
+                            HttpMethod.GET,
+                            "/",
+                            "/actuator/health"
+                    ).permitAll();
+                    if (evalEnabled) {
+                        authorize.requestMatchers(HttpMethod.POST, "/api/eval/actors").permitAll();
+                    }
+                    authorize.anyRequest().authenticated();
+                });
         return http.build();
     }
 

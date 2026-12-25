@@ -21,6 +21,7 @@ public enum ErrorCode {
     CANCELLATION_REASON_REQUIRED(HttpStatus.BAD_REQUEST, "CANCELLATION_REASON_REQUIRED",
             "A cancellation reason is required."),
     CONFLICT(HttpStatus.CONFLICT, "CONFLICT", "The request conflicts with the current state."),
+    EVAL_DISABLED(HttpStatus.FORBIDDEN, "EVAL_DISABLED", "Evaluation endpoints are disabled."),
     INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "INTERNAL_ERROR", "An unexpected error occurred.");
 
     private final HttpStatus status;

@@ -22,13 +22,14 @@ class FlywayMigrationIntegrationTest {
     private JdbcTemplate jdbcTemplate;
 
     @Test
-    void appliesV1MigrationAndCreatesCoreTables() {
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("1");
+    void appliesMigrationsAndCreatesCoreTables() {
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("2");
         assertThat(flyway.info().current().getState()).isEqualTo(MigrationState.SUCCESS);
 
         String[] tables = {
                 "users", "restaurants", "orders", "order_items",
-                "idempotency_records", "order_status_history", "dispatch_jobs"
+                "idempotency_records", "order_status_history", "dispatch_jobs",
+                "rider_profiles", "rider_locations"
         };
         for (String table : tables) {
             Integer count = jdbcTemplate.queryForObject(

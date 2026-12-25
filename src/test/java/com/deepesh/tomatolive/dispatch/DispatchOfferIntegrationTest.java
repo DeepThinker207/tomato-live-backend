@@ -66,6 +66,9 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
     private OrderCreationService orderCreationService;
 
     @Autowired
+    private com.deepesh.tomatolive.tracking.TrackingController tracking;
+
+    @Autowired
     private DispatchService dispatchService;
 
     @Autowired
@@ -95,6 +98,32 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
         customer = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.CUSTOMER));
         restaurantOwner = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.RESTAURANT));
         restaurant = track(TestFixtures.createRestaurant(restaurantRepository, restaurantOwner, true));
+    }
+
+    @Test
+    void streamsOwnedSnapshotsMovementAndCommittedTransitions() throws Exception {
+        User rider = nearRider(1);
+        UUID order = advanceToReady();
+        String url = "/api/orders/" + order + "/track";
+        mockMvc.perform(get(url)).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(url).with(httpBasic(rider.getEmail(), TestFixtures.TEST_PASSWORD)))
+                .andExpect(status().isForbidden());
+        User stranger = track(TestFixtures.createUser(userRepository, passwordEncoder, Role.CUSTOMER));
+        mockMvc.perform(get(url).with(httpBasic(stranger.getEmail(), TestFixtures.TEST_PASSWORD)))
+                .andExpect(status().isNotFound());
+        assertThat(dispatchService.processNextJob()).isTrue();
+        acceptOffer(rider, singlePendingOffer().getId()).andExpect(status().isOk());
+        var response = mockMvc.perform(get(url).with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD)))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        assertThat(response.getContentAsString()).contains("event:snapshot", "READY", "\"pickupEtaSeconds\":0");
+        riderLocationStore.update(rider.getId(), new BigDecimal("28.623900"), RESTAURANT_LNG, Instant.now());
+        tracking.refresh();
+        assertThat(response.getContentAsString()).contains("28.6239", "\"pickupEtaSeconds\":200");
+        updateStatus(order, OrderStatus.PICKED_UP, rider.getEmail(), null).andExpect(status().isOk());
+        updateStatus(order, OrderStatus.DELIVERED, rider.getEmail(), null).andExpect(status().isOk());
+        tracking.refresh();
+        assertThat(response.getContentAsString()).contains("event:status", "PICKED_UP", "DELIVERED",
+                "\"pickupEtaSeconds\":null");
     }
 
     @Test
@@ -161,7 +190,7 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
         }
         var first = singlePendingOffer();
         assertThat(first.getRider().getId()).isEqualTo(nearest.getId());
-        jdbcTemplate.update("UPDATE dispatch_jobs SET available_at = now() WHERE order_id = ?", orderId);
+        jdbcTemplate.update("UPDATE dispatch_jobs SET available_at = now() - interval '10 seconds' WHERE order_id = ?", orderId);
         worker.poll();
         assertThat(singlePendingOffer().getId()).isEqualTo(first.getId());
         assertThat(profile(nearest.getId()).getReservedOfferCount()).isOne();
@@ -196,9 +225,9 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
         assertThat(dispatchService.processNextJob()).isTrue();
         assertThat(singlePendingOffer().getRider().getId()).isEqualTo(a.getId());
         for (var next : List.of(b, a)) {
-            jdbcTemplate.update("UPDATE rider_offers SET expires_at = now() - interval '1 second' WHERE id = ?",
+            jdbcTemplate.update("UPDATE rider_offers SET expires_at = now() - interval '10 seconds' WHERE id = ?",
                     singlePendingOffer().getId());
-            jdbcTemplate.update("UPDATE dispatch_jobs SET available_at = now() WHERE order_id = ?", orderId);
+            jdbcTemplate.update("UPDATE dispatch_jobs SET available_at = now() - interval '10 seconds' WHERE order_id = ?", orderId);
             assertThat(dispatchService.processNextJob()).isTrue();
             assertThat(singlePendingOffer().getRider().getId()).isEqualTo(next.getId());
             assertThat(dispatchService.processNextJob()).isFalse();
@@ -347,8 +376,8 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
         assertThat(dispatchService.processNextJob()).isTrue();
         UUID old = singlePendingOffer().getId();
         User b = nearRider(1);
-        jdbcTemplate.update("UPDATE rider_offers SET expires_at = now() - interval '1 second' WHERE id = ?", old);
-        jdbcTemplate.update("UPDATE dispatch_jobs SET available_at = now() WHERE order_id = ?", order);
+        jdbcTemplate.update("UPDATE rider_offers SET expires_at = now() - interval '10 seconds' WHERE id = ?", old);
+        jdbcTemplate.update("UPDATE dispatch_jobs SET available_at = now() - interval '10 seconds' WHERE order_id = ?", order);
         race(() -> acceptOffer(a, old).andExpect(status().isConflict()).andReturn(),
                 () -> { assertThat(dispatchService.processNextJob()).isTrue(); return true; });
         UUID current = singlePendingOffer().getId();

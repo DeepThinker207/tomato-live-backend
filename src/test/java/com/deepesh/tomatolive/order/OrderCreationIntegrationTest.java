@@ -100,7 +100,7 @@ class OrderCreationIntegrationTest extends PostgresIntegrationTest {
                 .andExpect(jsonPath("$.total").value(77.50));
 
         assertThat(orderRepository.findByCustomer_IdOrderByCreatedAtDesc(customer.getId())).hasSize(1);
-        assertThat(idempotencyRecordRepository.findAll()).hasSize(1);
+        assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM idempotency_records WHERE customer_id = ?", Integer.class, customer.getId())).isOne();
     }
 
     @Test
@@ -155,7 +155,7 @@ class OrderCreationIntegrationTest extends PostgresIntegrationTest {
             assertThat(List.of(resultOne.replayed(), resultTwo.replayed()))
                     .containsExactlyInAnyOrder(true, false);
             assertThat(orderRepository.findByCustomer_IdOrderByCreatedAtDesc(customer.getId())).hasSize(1);
-            assertThat(idempotencyRecordRepository.findAll()).hasSize(1);
+            assertThat(jdbcTemplate.queryForObject("SELECT count(*) FROM idempotency_records WHERE customer_id = ?", Integer.class, customer.getId())).isOne();
         } finally {
             executor.shutdownNow();
         }

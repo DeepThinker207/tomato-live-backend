@@ -1,5 +1,10 @@
 # Tomato Live
 
+Customer tracking uses GET /api/orders/{id}/track with a bearer token. SSE snapshots
+include pickupEtaSeconds based on straight-line distance to the restaurant at 20 km/h.
+It is null without fresh coordinates or after pickup. No destination coordinates are
+collected, so delivery ETA is unavailable. Reconnect after the five-minute stream timeout.
+
 Tomato Live is a backend system for food delivery order
 management, automated rider dispatch, and live delivery tracking.
 

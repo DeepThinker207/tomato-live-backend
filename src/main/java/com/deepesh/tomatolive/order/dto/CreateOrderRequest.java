@@ -15,7 +15,7 @@ import java.util.UUID;
 
 public record CreateOrderRequest(
         @NotNull UUID restaurantId,
-        @NotEmpty @Size(max = 50) List<@Valid CreateOrderItemRequest> items,
+        @NotEmpty @Size(max = 50) List<@NotNull @Valid CreateOrderItemRequest> items,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Min(-90) @Max(90) BigDecimal deliveryLatitude,
         @JsonInclude(JsonInclude.Include.NON_NULL) @Min(-180) @Max(180) BigDecimal deliveryLongitude
 ) {

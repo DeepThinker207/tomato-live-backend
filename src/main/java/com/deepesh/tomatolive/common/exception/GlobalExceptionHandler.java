@@ -49,14 +49,14 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<ApiErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex,
                                                                 HttpServletRequest request) {
-        log.warn("Database constraint violation at {}", request.getRequestURI(), ex);
+        log.warn("Database constraint violation during {}", request.getMethod());
         return build(ErrorCode.CONFLICT.getStatus(), ErrorCode.CONFLICT,
                 ErrorCode.CONFLICT.getMessage(), request, List.of());
     }
 
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
-        log.error("Unexpected error at {}", request.getRequestURI(), ex);
+        log.error("Unexpected {} during {}", ex.getClass().getSimpleName(), request.getMethod());
         return build(ErrorCode.INTERNAL_ERROR.getStatus(), ErrorCode.INTERNAL_ERROR,
                 ErrorCode.INTERNAL_ERROR.getMessage(), request, List.of());
     }

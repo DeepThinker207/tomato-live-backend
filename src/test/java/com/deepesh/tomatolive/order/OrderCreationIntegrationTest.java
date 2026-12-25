@@ -103,6 +103,39 @@ class OrderCreationIntegrationTest extends PostgresIntegrationTest {
         assertThat(stored.getDeliveryLongitude()).isEqualByComparingTo("10");
     }
 
+    @Autowired
+    private org.springframework.security.oauth2.jwt.JwtEncoder encoder;
+
+    @Test
+    void requiresUnexpiredBearerWithExplicitExpiry() throws Exception {
+        var now = java.time.Instant.now();
+        for (boolean expired : List.of(true, false)) {
+            var claims = org.springframework.security.oauth2.jwt.JwtClaimsSet.builder()
+                    .issuer("tomato-live").subject(customer.getId().toString()).issuedAt(now.minusSeconds(120));
+            if (expired) claims.expiresAt(now.minusSeconds(1));
+            var header = org.springframework.security.oauth2.jwt.JwsHeader.with(
+                    org.springframework.security.oauth2.jose.jws.MacAlgorithm.HS256).build();
+            String bearer = encoder.encode(org.springframework.security.oauth2.jwt.JwtEncoderParameters
+                    .from(header, claims.build())).getTokenValue();
+            mockMvc.perform(post("/api/orders").header("Authorization", "Bearer " + bearer))
+                    .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.code").value("UNAUTHORIZED"));
+        }
+    }
+
+    @Test
+    void rejectsNullItemsAndTotalsBeyondDatabasePrecision() throws Exception {
+        for (String item : List.of("null", """
+                {"itemName":"Coffee","quantity":2,"unitPrice":9999999999.99}
+                """)) {
+            mockMvc.perform(post("/api/orders").with(httpBasic(customer.getEmail(), TestFixtures.TEST_PASSWORD))
+                            .header("Idempotency-Key", "invalid-cart")
+                            .contentType(MediaType.APPLICATION_JSON).content("""
+                                    {"restaurantId":"%s","items":[%s]}
+                                    """.formatted(activeRestaurant.getId(), item)))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.code").value("VALIDATION_ERROR"));
+        }
+    }
+
     @Test
     void replaysIdenticalRequestUsingSameIdempotencyKey() throws Exception {
         String body = objectMapper.writeValueAsString(requestFor(activeRestaurant.getId()));

@@ -100,6 +100,8 @@ public class OrderCreationService {
                     .multiply(BigDecimal.valueOf(itemRequest.quantity()))
                     .setScale(2, RoundingMode.UNNECESSARY);
             total = total.add(subtotal);
+            // Both subtotal and total use numeric(12,2). Every item price is positive.
+            if (total.precision() > 12) throw new ApiException(ErrorCode.VALIDATION_ERROR);
             items.add(new OrderItem(UUID.randomUUID(), itemRequest.itemName(),
                     itemRequest.quantity(), itemRequest.unitPrice(), subtotal));
         }

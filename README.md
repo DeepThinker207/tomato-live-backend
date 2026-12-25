@@ -78,7 +78,11 @@ Build with `docker build -t tomato-live-backend:local .`. The multi-stage image 
 | M7 support | Mock chat provider and deterministic fallback tested |
 | Hosting | No public deployment verified |
 
-Known limits include client-supplied prices, straight-line pickup estimates, per-subscriber polling and no live AI provider verification. Protect evaluator access outside the assessment. The assessment signing value appeared in earlier Git history and must never protect real payments.
+Use bearer tokens from the actor endpoint. The API checks the issuer, signature and expiry and loads roles from PostgreSQL. HTTP Basic remains available for existing clients over TLS. An invalid or expired token returns 401. Authenticated callers with insufficient permissions receive 403 or a resource-hiding 404.
+
+Prices come from the order request for evaluator compatibility. The server checks quantities, monetary precision and total range and compares the signed payment amount against that stored total. This cannot establish the menu price. A production checkout should resolve item IDs against a restaurant catalogue and snapshot those prices.
+
+Known limits include client-supplied prices, straight-line travel estimates, per-subscriber polling and no live AI provider verification. Protect evaluator access outside the assessment. The assessment signing value appeared in earlier Git history and must never protect real payments.
 
 See [architecture](ARCHITECTURE.md) for transaction boundaries and [progress](DEVELOPMENT_PROGRESS.md) for verified checkpoints.
 

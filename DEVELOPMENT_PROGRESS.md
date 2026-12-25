@@ -29,3 +29,6 @@ V7 adds optional paired coordinates. RIDER_SPEED_KMH defaults to 20. Java 21 cle
 
 ## 26 December - support
 67 Maven and 2 Node tests passed. Local smoke passed. Mocked tool exchange only. Set AI_CHAT_URL, AI_MODEL and AI_API_KEY on Render to verify live AI_TOOL. Next review security and validation, then simulator. Public smoke pending.
+
+## 26 December - defensive review
+Strict JWT expiry, JSON 401, sanitized exception logs, null item and total guards. Basic retained for compatibility. Java clean verify 69 passed, Node 2 passed and localhost smoke passed. History pattern check was limited. Do not reuse the historical assessment webhook secret. Next build and test the local simulator, starting small.

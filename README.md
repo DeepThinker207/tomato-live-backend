@@ -1,6 +1,6 @@
 # Tomato Live
 
-[Live API](https://tomato-live-backend-okrv.onrender.com) | [Swagger UI](https://tomato-live-backend-okrv.onrender.com/docs) | [Health](https://tomato-live-backend-okrv.onrender.com/actuator/health) | [Performance report](PERFORMANCE.md) | [Demo guide](WALKTHROUGH.md)
+[Live API](https://tomato-live-backend-okrv.onrender.com) | [Swagger UI](https://tomato-live-backend-okrv.onrender.com/docs) | [Health](https://tomato-live-backend-okrv.onrender.com/actuator/health) | [Performance report](PERFORMANCE.md)
 
 The public deployment passed two earlier single-order walkthroughs. On 26 December GET and HEAD health returned 200 and /docs opened Swagger UI. The earlier walkthroughs predate destination ETA. A new public check verified evaluation actors, a rider ping, order creation, customer readback, fallback support, SSE and cancellation. The public schema lacked destination fields and the public snapshots omitted deliveryEtaSeconds. Verify the active Render commit before demonstrating this feature. The current payment signing secret was unavailable for a new signed public run. Public infrastructure was excluded from load tests.
 
@@ -99,8 +99,7 @@ See [architecture](ARCHITECTURE.md) for transaction boundaries and [progress](DE
 
 ## AI usage log
 
-ChatGPT was used during project development and review. OpenCode implemented earlier backend modules and drafted dispatch. Codex recovered the working tree, corrected concurrency and test issues, implemented tracking, deployment configuration and support, and ran verification. Codex also implemented destination ETA, support safeguards, security checks, simulation, tuning, quotas, route pairing and surge logic, and drafted the recovery and demo notes. The runtime AI provider is configured independently. No live model answer is claimed.
-See [the 20-minute walkthrough](WALKTHROUGH.md) for a file-by-file demo.
+ChatGPT was used during project development and review. OpenCode implemented earlier backend modules and drafted dispatch. Codex recovered the working tree, corrected concurrency and test issues, implemented tracking, deployment configuration and support, and ran verification. Codex also implemented destination ETA, support safeguards, security checks, simulation, tuning, quotas, route pairing and surge logic, and drafted the recovery and documentation notes. The runtime AI provider is configured independently. No live model answer is claimed.
 
 ## Local delivery simulator
 

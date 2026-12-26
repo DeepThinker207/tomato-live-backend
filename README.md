@@ -2,9 +2,13 @@
 
 [Live API](https://tomato-live-backend-okrv.onrender.com) | [Swagger UI](https://tomato-live-backend-okrv.onrender.com/docs) | [Health](https://tomato-live-backend-okrv.onrender.com/actuator/health) | [Performance report](PERFORMANCE.md)
 
-The public deployment passed two earlier single-order walkthroughs. On 26 December GET and HEAD health returned 200 and /docs opened Swagger UI. The earlier walkthroughs predate destination ETA. A new public check verified evaluation actors, a rider ping, order creation, customer readback, fallback support, SSE and cancellation. The public schema lacked destination fields and the public snapshots omitted deliveryEtaSeconds. Verify the active Render commit before demonstrating this feature. The current payment signing secret was unavailable for a new signed public run. Public infrastructure was excluded from load tests.
+Java 21 and Spring Boot power a food delivery backend with asynchronous rider dispatch and live order tracking. [Architecture and data model](ARCHITECTURE.md).
 
-A food delivery backend in one Java 21 / Spring Boot 4.2.1 application. PostgreSQL 16 stores orders, payment events and the dispatch queue. Redis 7 handles live rider locations. Maven, Flyway, Spring Security, JPA and Docker Compose support development and deployment.
+**Live verification, 26 December 2026.** The public smoke test passed on Render build `4646bc9`. It created test actors, sent a rider location, created an order, processed a signed payment and accepted a rider offer. The customer received the initial SSE snapshot, pickup and delivery events. After the rider moved, the delivery ETA fell from 600 to 200 seconds. Support returned `AI_TOOL` for “Where is my order?” and the final order read succeeded.
+
+**Reviewer access.** Use [Swagger UI](https://tomato-live-backend-okrv.onrender.com/docs) and the test login example under **HTTP examples** below. Each test actor gets its own bearer token. No shared password is required. The 100-rider load tests ran locally.
+
+The Spring Boot 4.2.1 application uses PostgreSQL (version 16 locally) for orders, payment events and the dispatch queue. Redis 7 handles live rider locations. Maven, Flyway, Spring Security, JPA and Docker Compose support development and deployment.
 
 ## Run locally
 
@@ -30,7 +34,7 @@ The app imports the local .env file. Environment variables take precedence. See 
 - JWT_SECRET_BASE64 needs at least 32 random bytes encoded in Base64. Generate with `openssl rand -base64 32`. Set PAYMENT_WEBHOOK_SECRET separately. Use the assessment value only for evaluation. PAYMENT_WEBHOOK_TOLERANCE_SECONDS defaults to 300.
 - EVAL_ENABLED defaults to false. Enable it only for assessment or local smoke runs. Anyone can create actors when it is enabled.
 - The worker normally polls every 500 ms and backs off to two seconds after ten empty polls. Configure DISPATCH_SEARCH_RADIUS_KM (10), RIDER_OFFLINE_SECONDS (60), DISPATCH_OFFER_TIMEOUT_SECONDS (30), DISPATCH_RETRY_DELAY_SECONDS (5) and DISPATCH_STALE_JOB_SECONDS (60).
-- Optional AI_CHAT_URL is a full HTTPS chat completions endpoint with function calling. Set AI_MODEL and AI_API_KEY together. In Render, open the web service Environment settings and set AI_CHAT_URL to the full HTTPS endpoint ending in /v1/chat/completions, AI_MODEL to a model ID supporting required tool calls, and AI_API_KEY to its secret bearer key. Save and redeploy. The provider receives the question, order ID, status history, payment, assignment and location freshness flags, ETAs and classification. Precise coordinates and rider IDs stay in the customer response. Each call has a six-second timeout. Leave unset to use deterministic support.
+- Optional AI_CHAT_URL is a full HTTPS chat completions endpoint with function calling. Set AI_MODEL and AI_API_KEY together. In Render, open the web service Environment settings and set AI_CHAT_URL to the full HTTPS endpoint such as https://generativelanguage.googleapis.com/v1beta/openai/chat/completions, AI_MODEL to a model ID supporting required tool calls, and AI_API_KEY to its secret bearer key. Save and redeploy. The provider receives the question, order ID, status history, payment, assignment and location freshness flags, ETAs and classification. Precise coordinates and rider IDs stay in the customer response. Each call has a six-second timeout. Leave unset to use deterministic support.
 
 ## Verify
 
@@ -86,20 +90,20 @@ Build with `docker build -t tomato-live-backend:local .`. The multi-stage image 
 | M1 JWT and evaluator, M2 orders, M6 payment | Integration tested, including 100 riders and concurrent replay |
 | M3 locations and M4 dispatch | Redis GEO, expiry, reservations, assignment and capacity tested |
 | M5 tracking | SSE events and pickup and delivery ETA tested |
-| M7 support | Mock chat provider and deterministic fallback tested |
+| M7 support | Live Gemini tool call verified for order tracking. Fallback and mock provider tested separately |
 | Hosting | Render with Neon PostgreSQL, Upstash Redis and UptimeRobot |
 
 Use bearer tokens from the actor endpoint. The API checks the issuer, signature and expiry and loads roles from PostgreSQL. HTTP Basic remains available for existing clients over TLS. An invalid or expired token returns 401. Authenticated callers with insufficient permissions receive 403 or a resource-hiding 404.
 
 Prices come from the order request for evaluator compatibility. The server checks quantities, monetary precision and total range and compares the signed payment amount against that stored total. This cannot establish the menu price. A production checkout should resolve item IDs against a restaurant catalogue and snapshot those prices.
 
-Known limits include client-supplied prices, straight-line travel estimates, per-subscriber polling and no live AI provider verification. Protect evaluator access outside the assessment. The assessment signing value appeared in earlier Git history and must never protect real payments.
+Known limits include client-supplied prices, straight-line travel estimates, per-subscriber polling and dependence on provider quotas. Protect evaluator access outside the assessment. The assessment signing value appeared in earlier Git history and must never protect real payments.
 
 See [architecture](ARCHITECTURE.md) for transaction boundaries and [progress](DEVELOPMENT_PROGRESS.md) for verified checkpoints.
 
 ## AI usage log
 
-ChatGPT was used during project development and review. OpenCode implemented earlier backend modules and drafted dispatch. Codex recovered the working tree, corrected concurrency and test issues, implemented tracking, deployment configuration and support, and ran verification. Codex also implemented destination ETA, support safeguards, security checks, simulation, tuning, quotas, route pairing and surge logic, and drafted the recovery and documentation notes. The runtime AI provider is configured independently. No live model answer is claimed.
+ChatGPT was used during project development and review. OpenCode implemented earlier backend modules and drafted dispatch. Codex recovered the working tree, corrected concurrency and test issues, implemented tracking, deployment configuration and support, and ran verification. Codex also implemented destination ETA, support safeguards, security checks, simulation, tuning, quotas, route pairing and surge logic, and drafted the recovery and documentation notes. The runtime AI provider is configured independently. OpenCode also assisted with SSE disconnect handling and Docker build troubleshooting. ChatGPT helped review the deployment results and update this README. During the public smoke test, Gemini selected the answer focus using the order tool. The server rendered the response from the retrieved facts.
 
 ## Local delivery simulator
 

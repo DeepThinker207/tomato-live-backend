@@ -20,6 +20,19 @@ public interface DispatchJobRepository extends JpaRepository<DispatchJob, UUID> 
             nativeQuery = true)
     Optional<DispatchJob> lockClaim(@Param("id") UUID id, @Param("owner") String owner);
 
+    // Stop as soon as the threshold is reached. Active assignments and live offers are covered.
+    @Query(value = """
+            SELECT count(*) FROM (
+                SELECT o.id FROM orders o
+                WHERE o.restaurant_id = :shop AND o.status = 'READY'
+                  AND NOT EXISTS (SELECT 1 FROM order_assignments a WHERE a.order_id = o.id)
+                  AND NOT EXISTS (SELECT 1 FROM rider_offers f WHERE f.order_id = o.id
+                                  AND f.status = 'PENDING' AND f.expires_at > CURRENT_TIMESTAMP)
+                LIMIT :threshold
+            ) waiting
+            """, nativeQuery = true)
+    int unmetDemand(@Param("shop") UUID shop, @Param("threshold") int threshold);
+
     boolean existsByOrder_Id(UUID orderId);
 
     @Query(value = """

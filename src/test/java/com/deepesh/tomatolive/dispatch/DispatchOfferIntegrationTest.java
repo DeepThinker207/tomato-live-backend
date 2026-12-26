@@ -54,7 +54,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@org.springframework.test.context.TestPropertySource(properties = "DISPATCH_BATCHING=true")
+@org.springframework.test.context.TestPropertySource(properties = {"DISPATCH_BATCHING=true", "DISPATCH_SURGE=true"})
 class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
@@ -583,6 +583,24 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
         advanceToReady("28.583900");
         assertThat(dispatchService.processNextJob()).isTrue();
         assertThat(profile(rider.getId()).getReservedOfferCount()).isZero();
+    }
+
+    @Test
+    void onlyExpandsForUncoveredDemandAndStillChecksPresence() throws Exception {
+        User rider = nearRider(1);
+        var outer = new BigDecimal("28.723900");
+        riderLocationStore.update(rider.getId(), outer, RESTAURANT_LNG, Instant.now());
+        advanceToReady();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        assertThat(profile(rider.getId()).getReservedOfferCount()).isZero();
+        advanceToReady();
+        advanceToReady();
+        riderLocationStore.update(rider.getId(), outer, RESTAURANT_LNG, Instant.now().minusSeconds(120));
+        assertThat(dispatchService.processNextJob()).isTrue();
+        assertThat(profile(rider.getId()).getReservedOfferCount()).isZero();
+        riderLocationStore.update(rider.getId(), outer, RESTAURANT_LNG, Instant.now());
+        assertThat(dispatchService.processNextJob()).isTrue();
+        assertThat(singlePendingOffer().getRider().getId()).isEqualTo(rider.getId());
     }
 
     private UUID advanceToReady() throws Exception {

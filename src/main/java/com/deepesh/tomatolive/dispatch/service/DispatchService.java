@@ -42,6 +42,12 @@ public class DispatchService {
     private final TransactionTemplate transactionTemplate;
     @org.springframework.beans.factory.annotation.Value("${DISPATCH_BATCHING:false}")
     private boolean batching;
+    @org.springframework.beans.factory.annotation.Value("${DISPATCH_SURGE:false}")
+    private boolean surge;
+    @org.springframework.beans.factory.annotation.Value("${DISPATCH_SURGE_THRESHOLD:3}")
+    private int surgeThreshold;
+    @org.springframework.beans.factory.annotation.Value("${DISPATCH_SURGE_RADIUS_KM:15}")
+    private double surgeRadius;
     private final String workerId = UUID.randomUUID().toString();
 
     public DispatchService(DispatchJobRepository dispatchJobRepository,
@@ -127,6 +133,26 @@ public class DispatchService {
         }
         var candidates = new java.util.ArrayList<>(nearbyRiderIds);
         candidates.sort(java.util.Comparator.comparing(id -> lastOffer.getOrDefault(id, Instant.MIN)));
+        if (reserveFirst(candidates, order, job, now)) return;
+
+        // No fresh, lockable, compatible supply in the base radius. Try one wider ring.
+        if (surge && surgeThreshold >= 2 && Double.isFinite(surgeRadius)
+                && surgeRadius > properties.searchRadiusKm()
+                && dispatchJobRepository.unmetDemand(restaurant.getId(), surgeThreshold) >= surgeThreshold) {
+            var checked = new java.util.HashSet<>(candidates);
+            var outer = riderLocationStore.findNearby(restaurant.getLatitude().doubleValue(),
+                    restaurant.getLongitude().doubleValue(), surgeRadius).stream()
+                    .filter(id -> !checked.contains(id))
+                    .sorted(java.util.Comparator.comparing(id -> lastOffer.getOrDefault(id, Instant.MIN)))
+                    .toList();
+            if (reserveFirst(outer, order, job, Instant.now())) return;
+        }
+
+        job.markRetry(now.plusSeconds(properties.retryDelaySeconds()), "No eligible rider available");
+        dispatchJobRepository.save(job);
+    }
+
+    private boolean reserveFirst(List<UUID> candidates, Order order, DispatchJob job, Instant now) {
         for (UUID riderId : candidates) {
             if (!riderLocationStore.isOnline(riderId, now)) {
                 continue;
@@ -145,11 +171,10 @@ public class DispatchService {
             riderProfileRepository.save(riderProfile);
             job.markRetry(expiresAt.plusMillis(250), null);
             dispatchJobRepository.save(job);
-            return;
+            return true;
         }
 
-        job.markRetry(now.plusSeconds(properties.retryDelaySeconds()), "No eligible rider available");
-        dispatchJobRepository.save(job);
+        return false;
     }
 
     // Called with the rider profile locked. Include pending reservations when planning a pair.

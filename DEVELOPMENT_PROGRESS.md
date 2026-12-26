@@ -44,3 +44,6 @@ Strict JWT expiry, JSON 401, sanitized exception logs, null item and total guard
 
 ## 26 December - batching
 DISPATCH_BATCHING=true checks known routes at offer time. Default off. Focused 18 and clean 74 Maven tests, Node 2 and local smoke passed. Race retry fixture now checks the deferred claim explicitly. Next surge.
+
+## 26 December - surge
+DISPATCH_SURGE=true enables a single wider search when normal supply is zero and shop demand reaches threshold. Default off. Focused 19, clean 75, Node 2 and local smoke with both flags passed. Next documentation and final checks.

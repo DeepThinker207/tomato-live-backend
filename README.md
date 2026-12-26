@@ -113,3 +113,7 @@ Redis atomically increments a fixed window starting with the first request. RATE
 ## Two-order routes
 
 DISPATCH_BATCHING defaults to false. When enabled the worker checks the rider's existing pending offer or active assignment under the profile lock. For two known destinations both orders must be READY, pickups within 500 metres and drops within 1 km. Visiting both shops then both drops in original order may add at most 30 percent of the first direct trip and at most 1 km. The worker preserves distance ranking among eligible riders. This is an offer-time estimate. It does not enforce waypoint order after acceptance. Missing destinations use ordinary capacity dispatch. A known-destination pair cannot take a third known destination even when profile capacity is larger.
+
+## Surge dispatch
+
+DISPATCH_SURGE defaults to false. When the usual radius yields zero eligible riders, the worker counts uncovered READY orders at the same restaurant up to DISPATCH_SURGE_THRESHOLD (default 3, minimum 2). At threshold it searches once out to DISPATCH_SURGE_RADIUS_KM (default 15). The outer ring uses the same retry rotation, distance order, freshness, capacity and route checks. This local indicator excludes other shops and can treat temporarily locked riders as unavailable.

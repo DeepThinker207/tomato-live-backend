@@ -47,3 +47,6 @@ DISPATCH_BATCHING=true checks known routes at offer time. Default off. Focused 1
 
 ## 26 December - surge
 DISPATCH_SURGE=true enables a single wider search when normal supply is zero and shop demand reaches threshold. Default off. Focused 19, clean 75, Node 2 and local smoke with both flags passed. Next documentation and final checks.
+
+## 26 December - quota test recovery
+Replaced fixed sleep with bounded Redis expiry check. Focused, clean 75 Maven, Node 2 and local smoke passed. Documentation in progress. Public GET, HEAD, docs, actors, ping, order, support FALLBACK, SSE and cancellation passed. Public schema and snapshots still omit delivery ETA. No public signing secret available.

@@ -37,7 +37,12 @@ class RateLimitsIntegrationTest extends PostgresIntegrationTest {
         assertThat(rejected.getHeader("Retry-After")).isEqualTo("1");
         assertThat(rejected.getContentAsString()).contains("RATE_LIMITED");
         assertThat(limiter.preHandle(actor(), new MockHttpServletResponse(), this)).isTrue();
-        Thread.sleep(1100);
+        String key = "tomato:rate:test:user:" + first.getUserPrincipal().getName();
+        long deadline = System.nanoTime() + java.time.Duration.ofSeconds(5).toNanos();
+        while (Boolean.TRUE.equals(redis.hasKey(key)) && System.nanoTime() < deadline) {
+            Thread.sleep(50);
+        }
+        assertThat(redis.hasKey(key)).isFalse();
         assertThat(limiter.preHandle(first, new MockHttpServletResponse(), this)).isTrue();
     }
 }

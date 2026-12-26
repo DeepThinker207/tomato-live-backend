@@ -2,18 +2,24 @@ package com.deepesh.tomatolive.common.exception;
 
 import com.deepesh.tomatolive.common.response.ApiErrorResponse;
 import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.context.request.async.AsyncRequestNotUsableException;
+import org.springframework.web.context.request.async.AsyncRequestTimeoutException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
+
+import java.io.IOException;
 
 import java.time.Instant;
 import java.util.List;
@@ -54,11 +60,55 @@ public class GlobalExceptionHandler {
                 ErrorCode.CONFLICT.getMessage(), request, List.of());
     }
 
+    @ExceptionHandler({AsyncRequestNotUsableException.class, AsyncRequestTimeoutException.class})
+    public ResponseEntity<Void> handleAsyncLifecycle(Exception ex, HttpServletRequest request) {
+        if (isEventStream(request) || request.isAsyncStarted() || responseCommitted(request)) {
+            return null;
+        }
+        return ResponseEntity.status(ErrorCode.INTERNAL_ERROR.getStatus()).build();
+    }
+
     @ExceptionHandler(Exception.class)
-    public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) {
+    public ResponseEntity<ApiErrorResponse> handleUnexpected(Exception ex, HttpServletRequest request) throws Exception {
+        if (isDisconnect(ex)) {
+            if (isEventStream(request) || request.isAsyncStarted() || responseCommitted(request)) {
+                return null;
+            }
+        }
+        if (isEventStream(request) || responseCommitted(request)) {
+            if (ex instanceof IOException io) {
+                throw io;
+            }
+            throw ex;
+        }
         log.error("Unexpected {} during {}", ex.getClass().getSimpleName(), request.getMethod());
         return build(ErrorCode.INTERNAL_ERROR.getStatus(), ErrorCode.INTERNAL_ERROR,
                 ErrorCode.INTERNAL_ERROR.getMessage(), request, List.of());
+    }
+
+    private boolean isDisconnect(Throwable error) {
+        for (Throwable current = error; current != null; current = current.getCause()) {
+            if (current instanceof AsyncRequestNotUsableException || current instanceof IOException) {
+                return true;
+            }
+            if ("ClientAbortException".equals(current.getClass().getSimpleName())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean isEventStream(HttpServletRequest request) {
+        String accept = request.getHeader("Accept");
+        return accept != null && accept.contains(MediaType.TEXT_EVENT_STREAM_VALUE);
+    }
+
+    private boolean responseCommitted(HttpServletRequest request) {
+        Object response = request.getAttribute("jakarta.servlet.http.HttpServletResponse");
+        if (response instanceof jakarta.servlet.http.HttpServletResponse httpResponse) {
+            return httpResponse.isCommitted();
+        }
+        return false;
     }
 
     private ResponseEntity<ApiErrorResponse> build(HttpStatus status, ErrorCode errorCode, String message,
@@ -73,6 +123,6 @@ public class GlobalExceptionHandler {
                 request.getRequestURI(),
                 fieldErrors
         );
-        return ResponseEntity.status(status).body(body);
+        return ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(body);
     }
 }

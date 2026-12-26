@@ -9,6 +9,9 @@ import java.util.UUID;
 
 public interface OrderAssignmentRepository extends JpaRepository<OrderAssignment, UUID> {
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"order", "order.restaurant"})
+    java.util.List<OrderAssignment> findByRider_IdAndStatus(UUID riderId, AssignmentStatus status);
+
     Optional<OrderAssignment> findByOrder_Id(UUID orderId);
 
     boolean existsByOrder_Id(UUID orderId);

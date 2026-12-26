@@ -41,3 +41,6 @@ Strict JWT expiry, JSON 401, sanitized exception logs, null item and total guard
 
 ## 26 December - API limits
 71 Maven tests, 2 Node parser tests, localhost smoke and 100/300 with quotas passed, 130.354 seconds including drain. Next route-compatible batching.
+
+## 26 December - batching
+DISPATCH_BATCHING=true checks known routes at offer time. Default off. Focused 18 and clean 74 Maven tests, Node 2 and local smoke passed. Race retry fixture now checks the deferred claim explicitly. Next surge.

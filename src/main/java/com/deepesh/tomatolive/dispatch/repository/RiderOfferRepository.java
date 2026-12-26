@@ -28,6 +28,9 @@ public interface RiderOfferRepository extends JpaRepository<RiderOffer, UUID> {
                                            @Param("status") RiderOfferStatus status,
                                            @Param("now") Instant now);
 
+    @org.springframework.data.jpa.repository.EntityGraph(attributePaths = {"order", "order.restaurant"})
+    List<RiderOffer> findByRider_IdAndStatus(UUID riderId, RiderOfferStatus status);
+
     List<RiderOffer> findByOrder_IdAndStatus(UUID orderId, RiderOfferStatus status);
 
     List<RiderOffer> findByOrder_Customer_IdAndStatus(UUID customerId, RiderOfferStatus status);

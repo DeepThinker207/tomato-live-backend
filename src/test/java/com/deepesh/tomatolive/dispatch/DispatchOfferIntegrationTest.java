@@ -54,6 +54,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+@org.springframework.test.context.TestPropertySource(properties = "DISPATCH_BATCHING=true")
 class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
 
     @Autowired
@@ -538,13 +539,63 @@ class DispatchOfferIntegrationTest extends PostgresIntegrationTest {
         return offers.get(0);
     }
 
+    @Test
+    void compatibleRouteUsesSecondSlotAndReleasesOnlyDeliveredOrder() throws Exception {
+        User rider = nearRider(2);
+        UUID first = advanceToReady();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        acceptOffer(rider, singlePendingOffer().getId()).andExpect(status().isOk());
+        advanceToReady("28.645000");
+        assertThat(dispatchService.processNextJob()).isTrue();
+        acceptOffer(rider, singlePendingOffer().getId()).andExpect(status().isOk());
+        assertThat(profile(rider.getId()).getActiveOrderCount()).isEqualTo(2);
+        updateStatus(first, OrderStatus.PICKED_UP, rider.getEmail(), null).andExpect(status().isOk());
+        updateStatus(first, OrderStatus.DELIVERED, rider.getEmail(), null).andExpect(status().isOk());
+        assertThat(profile(rider.getId()).getActiveOrderCount()).isOne();
+    }
+
+    @Test
+    void concurrentCompatibleJobsShareOnlyTwoSlots() throws Exception {
+        User rider = nearRider(2);
+        UUID one = advanceToReady();
+        UUID two = advanceToReady("28.645000");
+        race(dispatchService::processNextJob, dispatchService::processNextJob);
+        // SKIP LOCKED can postpone one job. Make that retry immediately eligible.
+        if (profile(rider.getId()).getReservedOfferCount() == 1) {
+            assertThat(jdbcTemplate.update("""
+                    UPDATE dispatch_jobs SET available_at = now() - interval '1 minute'
+                    WHERE order_id IN (?,?) AND status = 'RETRY' AND last_error IS NOT NULL
+                    """, one, two)).isOne();
+            assertThat(dispatchService.processNextJob()).isTrue();
+        }
+        assertThat(profile(rider.getId()).getReservedOfferCount()).isEqualTo(2);
+        advanceToReady();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        assertThat(profile(rider.getId()).getReservedOfferCount()).isEqualTo(2);
+    }
+
+    @Test
+    void refusesOppositeDirectionEvenWithFreeSlot() throws Exception {
+        User rider = nearRider(2);
+        advanceToReady();
+        assertThat(dispatchService.processNextJob()).isTrue();
+        acceptOffer(rider, singlePendingOffer().getId()).andExpect(status().isOk());
+        advanceToReady("28.583900");
+        assertThat(dispatchService.processNextJob()).isTrue();
+        assertThat(profile(rider.getId()).getReservedOfferCount()).isZero();
+    }
+
     private UUID advanceToReady() throws Exception {
+        return advanceToReady("28.643900");
+    }
+
+    private UUID advanceToReady(String latitude) throws Exception {
         UUID orderId = orderCreationService.createOrder(
                 new AuthenticatedActor(customer.getId(), Role.CUSTOMER),
                 "dispatch-key-" + KEY_SEQUENCE.incrementAndGet(),
                 new CreateOrderRequest(restaurant.getId(), List.of(
                         new CreateOrderItemRequest("Dosa", 1, new BigDecimal("99.00"))),
-                        new BigDecimal("28.643900"), RESTAURANT_LNG)
+                        new BigDecimal(latitude), RESTAURANT_LNG)
         ).response().id();
         sendSuccessfulPaymentWebhook(orderId, new BigDecimal("99.00"));
         updateStatus(orderId, OrderStatus.ACCEPTED, restaurantOwner.getEmail(), null)

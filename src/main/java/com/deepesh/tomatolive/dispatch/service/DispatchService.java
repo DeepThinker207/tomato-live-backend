@@ -40,6 +40,8 @@ public class DispatchService {
     private final UserRepository userRepository;
     private final DispatchProperties properties;
     private final TransactionTemplate transactionTemplate;
+    @org.springframework.beans.factory.annotation.Value("${DISPATCH_BATCHING:false}")
+    private boolean batching;
     private final String workerId = UUID.randomUUID().toString();
 
     public DispatchService(DispatchJobRepository dispatchJobRepository,
@@ -134,6 +136,7 @@ public class DispatchService {
                 continue;
             }
             RiderProfile riderProfile = profile.get();
+            if (batching && !compatible(riderProfile, order)) continue;
             riderProfile.reserve();
             Instant expiresAt = now.plusSeconds(properties.offerTimeoutSeconds());
             RiderOffer offer = new RiderOffer(
@@ -147,5 +150,26 @@ public class DispatchService {
 
         job.markRetry(now.plusSeconds(properties.retryDelaySeconds()), "No eligible rider available");
         dispatchJobRepository.save(job);
+    }
+
+    // Called with the rider profile locked. Include pending reservations when planning a pair.
+    private boolean compatible(RiderProfile rider, Order next) {
+        if (next.getDeliveryLatitude() == null) return true;
+        int occupied = rider.getReservedOfferCount() + rider.getActiveOrderCount();
+        if (occupied == 0) return true;
+        if (occupied != 1) return false;
+        if (rider.getReservedOfferCount() == 1) {
+            var offers = riderOfferRepository.findByRider_IdAndStatus(rider.getUserId(),
+                    com.deepesh.tomatolive.dispatch.enums.RiderOfferStatus.PENDING);
+            if (offers.size() != 1) return false;
+            var pending = offers.getFirst().getOrder();
+            return pending.getDeliveryLatitude() == null || RouteCompatibility.canPair(pending, next);
+        }
+        var active = orderAssignmentRepository.findByRider_IdAndStatus(rider.getUserId(),
+                com.deepesh.tomatolive.dispatch.enums.AssignmentStatus.ACTIVE);
+        if (active.size() != 1) return false;
+        var first = active.getFirst().getOrder();
+        if (first.getDeliveryLatitude() == null) return true;
+        return RouteCompatibility.canPair(first, next);
     }
 }

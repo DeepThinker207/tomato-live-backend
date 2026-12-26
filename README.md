@@ -109,3 +109,7 @@ Each order uses one idempotency key. A transient failure can retry creation, the
 ## API quotas
 
 Redis atomically increments a fixed window starting with the first request. RATE_WINDOW_SECONDS defaults to 60. Per actor, RATE_SUPPORT allows 30 questions, RATE_ORDERS allows 300 creations and RATE_TRACK allows 60 SSE opens per window. RATE_EVAL allows 120 actor creation calls per anonymous peer address. Reverse proxies can share that address. Set a quota to zero to disable it. HTTP 429 includes RATE_LIMITED and Retry-After in seconds. Redis failure lets requests through. Health, payment callbacks, offer polling and location pings do not consume these quotas.
+
+## Two-order routes
+
+DISPATCH_BATCHING defaults to false. When enabled the worker checks the rider's existing pending offer or active assignment under the profile lock. For two known destinations both orders must be READY, pickups within 500 metres and drops within 1 km. Visiting both shops then both drops in original order may add at most 30 percent of the first direct trip and at most 1 km. The worker preserves distance ranking among eligible riders. This is an offer-time estimate. It does not enforce waypoint order after acceptance. Missing destinations use ordinary capacity dispatch. A known-destination pair cannot take a third known destination even when profile capacity is larger.

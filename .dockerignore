@@ -1,5 +1,7 @@
 **
 !pom.xml
+!docker/
+!docker/maven-settings.xml
 !src/
 !src/main/
 !src/main/**

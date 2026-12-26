@@ -38,3 +38,6 @@ Strict JWT expiry, JSON 401, sanitized exception logs, null item and total guard
 
 ## 26 December - dispatch performance
 70 Maven tests, 2 Node tests and smoke passed. Both local 100/300 runs met the creation window and delivered all orders. See PERFORMANCE.md for checks and JVM caveats. Next rate limiting.
+
+## 26 December - API limits
+71 Maven tests, 2 Node parser tests, localhost smoke and 100/300 with quotas passed, 130.354 seconds including drain. Next route-compatible batching.

@@ -14,4 +14,58 @@ Open these files under `src/main/java/com/deepesh/tomatolive/`. Spend two minute
 10. **Live tracking** — `tracking/TrackingController.java`, `open` and `refresh`, then `tracking/TrackingReader.java`, `kilometers`. “I authenticate the owner and send a snapshot. The stream reads committed history every second. I estimate travel via the restaurant at twenty kilometers per hour. After pickup I use the remaining distance to the customer.”
 11. **Support** — `support/SupportController.java`, `ask` and `classify`, then `support/SupportProvider.java`, `ask`. “The model can request one predefined lookup. My server checks ownership again, supplies the facts and renders the selected answer. The fallback works without a model and is labeled separately.”
 
-For the demo, run the README smoke command and show the READY, tracking and DELIVERED checks. Open `src/test/java/com/deepesh/tomatolive/dispatch/DispatchOfferIntegrationTest.java` and show `twoOrdersRaceForLastReservationThenReleaseOnce`. Explain that a local mock verified tool calling and that a live provider and public deployment still need configuration.
+For the demo, run the README smoke command and show the READY, tracking and DELIVERED checks. Open `src/test/java/com/deepesh/tomatolive/dispatch/DispatchOfferIntegrationTest.java` and show `twoOrdersRaceForLastReservationThenReleaseOnce`. Explain that a local mock verified tool calling and that the live provider remains unverified. Open the public Swagger link from README.
+
+## Interview practice
+
+**How do you prevent double assignment?**
+
+RiderOfferService.acceptOffer locks the order. It checks the offer and the existing assignment. A unique database constraint allows only one assignment per order.
+
+**What happens after an offer expires?**
+
+DispatchService.processClaimedJob calls RiderOfferService.retainLiveOffer. It releases an expired reservation and tries another eligible rider. The old offer stays in history.
+
+**How do you prevent capacity violations?**
+
+I reserve a slot before showing an offer. Acceptance moves that slot to the active count. The database checks the sum. I release one slot on delivery or cancellation.
+
+**How do location writes scale?**
+
+RiderLocationStore.update writes the live position to Redis. I checkpoint in PostgreSQL roughly once per minute. At five-second intervals, 100 riders send about 20 pings per second.
+
+**Why PostgreSQL for the queue?**
+
+I can save READY and its job together. A crash cannot leave a committed READY transition without its job. Idle polling costs database queries.
+
+**Why Redis GEO?**
+
+RiderLocationStore.findNearby gives me riders in distance order. I still check freshness and capacity.
+
+**Why SSE instead of WebSocket?**
+
+The customer mainly listens. Riders already use HTTP for updates. TrackingController.refresh sends a new snapshot when facts change. Each live subscription costs database reads.
+
+**How is ETA calculated?**
+
+I divide straight-line distance by a configurable speed. Before pickup I include the trip to the shop. After pickup I use the fresh rider location. I show unavailable when data is missing.
+
+**How do you prevent duplicate payments?**
+
+PaymentWebhookService.handle checks the signed delivery and amount. A unique event ID and locked order protect the transition. A retry cannot apply the same payment twice.
+
+**How does idempotency work?**
+
+OrderCreationService.createOrder locks the customer and key. The same request gets the saved response. A different destination under that key gets a conflict.
+
+**How does AI avoid inventing order status?**
+
+SupportProvider.ask accepts one fixed tool with no arguments. The model chooses the answer focus. SupportController.render fills in the facts. If the model sends a made-up status, I use fallback.
+
+**How would you scale to 50,000 orders per day?**
+
+That averages about 0.58 orders per second. Lunch peaks matter more. I would measure queue age and p95 latency, add workers using the same locking rules, share tracking events across replicas, and size the database pool against peak load. I have only measured a local workload.
+
+**How can I demonstrate the bonuses?**
+
+Show RateLimits.bucket and the Redis expiry test. Then show RouteCompatibility.canPair and DispatchService.reserveFirst. Explain the extra distance limit and the wider search when three orders are waiting and no rider is eligible nearby.

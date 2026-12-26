@@ -1,5 +1,9 @@
 # Tomato Live
 
+[Live API](https://tomato-live-backend-okrv.onrender.com) | [Swagger UI](https://tomato-live-backend-okrv.onrender.com/docs) | [Health](https://tomato-live-backend-okrv.onrender.com/actuator/health) | [Performance report](PERFORMANCE.md) | [Demo guide](WALKTHROUGH.md)
+
+The public deployment passed two earlier single-order walkthroughs. On 26 December GET and HEAD health returned 200 and /docs opened Swagger UI. The earlier walkthroughs predate destination ETA. A new public check verified evaluation actors, a rider ping, order creation, customer readback, fallback support, SSE and cancellation. The public schema lacked destination fields and the public snapshots omitted deliveryEtaSeconds. Verify the active Render commit before demonstrating this feature. The current payment signing secret was unavailable for a new signed public run. Public infrastructure was excluded from load tests.
+
 A food delivery backend in one Java 21 / Spring Boot 4.2.1 application. PostgreSQL 16 stores orders, payment events and the dispatch queue. Redis 7 handles live rider locations. Maven, Flyway, Spring Security, JPA and Docker Compose support development and deployment.
 
 ## Run locally
@@ -25,7 +29,7 @@ The app imports the local .env file. Environment variables take precedence. See 
 - PORT defaults to 8081. Set REDIS_HOST, REDIS_PORT, REDIS_USERNAME, REDIS_PASSWORD and REDIS_TLS for managed Redis. Local Redis uses localhost port 6379.
 - JWT_SECRET_BASE64 needs at least 32 random bytes encoded in Base64. Generate with `openssl rand -base64 32`. Set PAYMENT_WEBHOOK_SECRET separately. Use the assessment value only for evaluation. PAYMENT_WEBHOOK_TOLERANCE_SECONDS defaults to 300.
 - EVAL_ENABLED defaults to false. Enable it only for assessment or local smoke runs. Anyone can create actors when it is enabled.
-- The worker polls every 500 ms. Configure DISPATCH_SEARCH_RADIUS_KM (10), RIDER_OFFLINE_SECONDS (60), DISPATCH_OFFER_TIMEOUT_SECONDS (30), DISPATCH_RETRY_DELAY_SECONDS (5) and DISPATCH_STALE_JOB_SECONDS (60).
+- The worker normally polls every 500 ms and backs off to two seconds after ten empty polls. Configure DISPATCH_SEARCH_RADIUS_KM (10), RIDER_OFFLINE_SECONDS (60), DISPATCH_OFFER_TIMEOUT_SECONDS (30), DISPATCH_RETRY_DELAY_SECONDS (5) and DISPATCH_STALE_JOB_SECONDS (60).
 - Optional AI_CHAT_URL is a full HTTPS chat completions endpoint with function calling. Set AI_MODEL and AI_API_KEY together. In Render, open the web service Environment settings and set AI_CHAT_URL to the full HTTPS endpoint ending in /v1/chat/completions, AI_MODEL to a model ID supporting required tool calls, and AI_API_KEY to its secret bearer key. Save and redeploy. The provider receives the question, order ID, status history, payment, assignment and location freshness flags, ETAs and classification. Precise coordinates and rider IDs stay in the customer response. Each call has a six-second timeout. Leave unset to use deterministic support.
 
 ## Verify
@@ -66,17 +70,24 @@ POST /api/payments/webhook with X-Signature computed over the timestamp, a dot a
 4. Customer can GET /api/orders/{id} or GET /api/orders/{id}/track with Accept text/event-stream. Reconnect after five minutes. Include both deliveryLatitude and deliveryLongitude in the order body for delivery estimates. SSE snapshots provide pickupEtaSeconds and deliveryEtaSeconds. Unavailable estimates are null. RIDER_SPEED_KMH defaults to 20.
 5. Customer can POST `{"orderId":"<order UUID>","question":"Why is it late?"}` to /api/support/ask. AI_TOOL indicates a successful provider tool exchange. FALLBACK indicates deterministic output.
 
+## Measured results
+
+The local 100-rider run created 300 orders in 117.742 seconds and completed delivery in 129.665 seconds including setup. READY to acceptance p50, p95 and p99 were 1.816, 3.175 and 3.575 seconds. PostgreSQL confirmed 300 distinct completed assignments. No capacity violations were observed. A later run with rate limits enabled delivered all 300 in 130.354 seconds. Batching and surge are opt-in and were exercised separately. See [test conditions and limitations](PERFORMANCE.md).
+
 ## Deployment and status
+
+Create a Render web service from the repository's main branch, select Docker and use the root Dockerfile. Set JDBC_DATABASE_URL to the Neon JDBC connection with TLS, POSTGRES_USER and POSTGRES_PASSWORD separately. Supply REDIS_HOST, REDIS_PORT, REDIS_USERNAME, REDIS_PASSWORD and REDIS_TLS=true for Upstash. Use secret environment settings for JWT_SECRET_BASE64 and PAYMENT_WEBHOOK_SECRET. Set EVAL_ENABLED=true for assessment access. Set the health path to /actuator/health. Let Render supply PORT. Verify startup and Flyway logs before smoke testing. UptimeRobot can check HEAD on the same path.
+
 
 Build with `docker build -t tomato-live-backend:local .`. The multi-stage image compiles the application and runs Java as a non-root user. Run the verification command separately before building. Configure the host to supply the runtime settings above, route HTTPS to PORT, allow SSE without buffering and probe /actuator/health. A container needs network-accessible database and Redis addresses. Inside a container, localhost refers to the container itself.
 
-| Scope | Local status |
+| Scope | Evidence |
 | --- | --- |
 | M1 JWT and evaluator, M2 orders, M6 payment | Integration tested, including 100 riders and concurrent replay |
 | M3 locations and M4 dispatch | Redis GEO, expiry, reservations, assignment and capacity tested |
 | M5 tracking | SSE events and pickup and delivery ETA tested |
 | M7 support | Mock chat provider and deterministic fallback tested |
-| Hosting | No public deployment verified |
+| Hosting | Render with Neon PostgreSQL, Upstash Redis and UptimeRobot |
 
 Use bearer tokens from the actor endpoint. The API checks the issuer, signature and expiry and loads roles from PostgreSQL. HTTP Basic remains available for existing clients over TLS. An invalid or expired token returns 401. Authenticated callers with insufficient permissions receive 403 or a resource-hiding 404.
 
@@ -88,7 +99,7 @@ See [architecture](ARCHITECTURE.md) for transaction boundaries and [progress](DE
 
 ## AI usage log
 
-ChatGPT was used during project development and review. OpenCode implemented earlier backend modules and drafted dispatch. Codex recovered the working tree, corrected concurrency and test issues, implemented tracking, deployment configuration and support, and ran verification. The runtime AI provider is configured independently.
+ChatGPT was used during project development and review. OpenCode implemented earlier backend modules and drafted dispatch. Codex recovered the working tree, corrected concurrency and test issues, implemented tracking, deployment configuration and support, and ran verification. Codex also implemented destination ETA, support safeguards, security checks, simulation, tuning, quotas, route pairing and surge logic, and drafted the recovery and demo notes. The runtime AI provider is configured independently. No live model answer is claimed.
 See [the 20-minute walkthrough](WALKTHROUGH.md) for a file-by-file demo.
 
 ## Local delivery simulator

@@ -50,3 +50,6 @@ DISPATCH_SURGE=true enables a single wider search when normal supply is zero and
 
 ## 26 December - quota test recovery
 Replaced fixed sleep with bounded Redis expiry check. Focused, clean 75 Maven, Node 2 and local smoke passed. Documentation in progress. Public GET, HEAD, docs, actors, ping, order, support FALLBACK, SSE and cancellation passed. Public schema and snapshots still omit delivery ETA. No public signing secret available.
+
+## 26 December - documentation and handoff
+All nine development milestones implemented. Java 21 clean verify passed 75 with no skips. Node passed 9 including parser, simulator and docs. Local OpenAPI lists both destination fields and signed smoke passed. Next verify Render active commit and logs, then public schema and signed smoke with the current PAYMENT_WEBHOOK_SECRET. Live AI needs AI_CHAT_URL, AI_MODEL and AI_API_KEY. No assessment submitted.

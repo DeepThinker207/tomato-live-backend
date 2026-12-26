@@ -32,19 +32,22 @@ Flyway migrations V1 through V7 define these relationships.
 
 ```mermaid
 erDiagram
-    users ||--o{ restaurants : owns
+    users |o--o{ restaurants : owns
     users ||--o| rider_profiles : has
     rider_profiles ||--o| rider_locations : checkpoints
     users ||--o{ orders : places
     restaurants ||--o{ orders : receives
     orders ||--|{ order_items : contains
     orders ||--o{ order_status_history : records
+    users |o--o{ order_status_history : changes
+    users ||--o{ idempotency_records : submits
     orders ||--o| idempotency_records : replay
     orders ||--o{ payment_webhook_events : confirms
     orders ||--o| dispatch_jobs : queues
     orders ||--o{ rider_offers : attempts
     users ||--o{ rider_offers : receives
     orders ||--o| order_assignments : assigns
+    rider_offers |o--o{ order_assignments : originates
     users ||--o{ order_assignments : delivers
 ```
 
@@ -83,7 +86,7 @@ Polling several expired offers locks all affected orders in UUID order before up
 
 ## Tracking and support
 
-TrackingController.open checks the customer before opening SSE. TrackingReader.read uses a repeatable-read snapshot of order, assignment and history plus the last fresh Redis position. Once a second, refresh emits missed status entries followed by changed snapshots. Location pings between reads can coalesce. Heartbeats run every 15 seconds. Terminal states, errors, completion and the five-minute timeout remove subscribers. Reconnect for a new snapshot. Polling per subscriber keeps this implementation simple for small loads.
+TrackingController.open checks the customer before opening SSE. TrackingReader.read uses a repeatable-read snapshot of order, assignment and history plus the last fresh Redis position. The refresh loop waits one second between passes and emits missed status entries before each changed snapshot. Location pings between reads can coalesce. A refresh sends a heartbeat after more than 15 seconds without an event. Terminal states, errors, completion and the five-minute timeout remove subscribers. Reconnect for a new snapshot. Polling per subscriber keeps this implementation simple for small loads.
 
 ## ETA
 

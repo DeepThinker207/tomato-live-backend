@@ -39,6 +39,3 @@ build/
 
 ### Logs ###
 *.log
-
-# Local environment secrets
-.env
